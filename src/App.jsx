@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { CHART_PALETTE, buildColorMap, classColours } from "./mapColours.js";
+import { Contours, LayerStack, ProjectPicture, reducedMotion } from "./HomeArt.jsx";
 
 /* ═══════════════════════════════════════════
    CDN
@@ -19,33 +21,11 @@ const CDN = {
 };
 
 /* ═══════════════════════════════════════════
-   TRINITY METALS THEME
-═══════════════════════════════════════════ */
-const THEMES = {
-  dark: {
-    "--bg":"#121816","--panel":"#19211e","--panel2":"#202a26","--panel3":"#2a3530",
-    "--border":"#3a4740","--text":"#f4f0e7","--text-muted":"#9da79e",
-    "--accent":"#ce7d35","--accent2":"#a9572d","--accent-soft":"rgba(206,125,53,0.14)",
-    "--hover":"rgba(206,125,53,0.10)","--danger":"#e0655b","--success":"#71b99a",
-    "--shadow":"rgba(5,10,8,0.55)","--navy":"#28332e",
-  },
-  light: {
-    "--bg":"#efe9dc","--panel":"#fffaf0","--panel2":"#f7f0e4","--panel3":"#eadfce",
-    "--border":"#d8c9b3","--text":"#29322d","--text-muted":"#667269",
-    "--accent":"#b8662d","--accent2":"#914826","--accent-soft":"rgba(184,102,45,0.11)",
-    "--hover":"rgba(184,102,45,0.08)","--danger":"#c64b43","--success":"#43886e",
-    "--shadow":"rgba(54,44,28,0.14)","--navy":"#35433b",
-  },
-};
-
-/* ═══════════════════════════════════════════
    CONSTANTS
 ═══════════════════════════════════════════ */
-const CHART_PALETTE = [
-  "#C97334","#5E7D68","#B8453B","#C4A044","#7D5A86","#3D817B","#D38B5D",
-  "#6B6246","#D5B86D","#9E4939","#779A6A","#9A6B42","#8B3E61","#9C7F4F",
-  "#BD5E2D","#587E72","#B68A48","#B14455","#889B4D","#745775",
-];
+/* Drawn on top of imagery (measuring, highlight, search). Map classes never use it. */
+const MAP_MARK = "#E0693F";
+const NO_CLASS = "#8A8F94";
 const POINT_SHAPES = ["circle","square","triangle","diamond","star","cross","hexagon"];
 const FEATURE_AREA_CACHE = new WeakMap();
 const BASEMAPS = {
@@ -64,15 +44,15 @@ const LARGE_VECTOR_THRESHOLD = 10000;
 const LAYOUT_TEMPLATES = {
   classic: {
     label:"Classic",
-    desc:"Sidebar + full map",
+    desc:"Side panel and map",
     icon:"▤",
     areas:`"sidebar map"`,
     cols:"360px 1fr",
     rows:"1fr",
   },
   dual: {
-    label:"Dual Panel",
-    desc:"Charts · Map · Charts",
+    label:"Two sides",
+    desc:"Charts on both sides",
     icon:"▥",
     areas:`"left map right"`,
     cols:"300px 1fr 300px",
@@ -80,7 +60,7 @@ const LAYOUT_TEMPLATES = {
   },
   grid: {
     label:"Grid",
-    desc:"2×2 equal panels",
+    desc:"Four equal panels",
     icon:"▦",
     areas:`"tl tr" "bl br"`,
     cols:"1fr 1fr",
@@ -88,13 +68,18 @@ const LAYOUT_TEMPLATES = {
   },
   focus: {
     label:"Focus",
-    desc:"Large map + bottom charts",
+    desc:"Large map, charts below",
     icon:"▧",
     areas:`"map map map" "c1 c2 c3"`,
     cols:"1fr 1fr 1fr",
     rows:"1fr 280px",
   },
 };
+
+/* Pop-up content. Values come from uploaded files, so they are shown as plain text. */
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const popupHtml=props=>`<div class="geo-pop-title">Details</div>${Object.entries(props).filter(([k])=>!k.startsWith("_")).slice(0,12)
+  .map(([k,v])=>`<div class="geo-pop-row"><span>${esc(k)}</span><span>${esc(v)}</span></div>`).join("")||"No details for this feature."}`;
 
 /* ═══════════════════════════════════════════
    GEOMETRY HELPERS
@@ -309,21 +294,21 @@ const Icon=({name,size=16,color="currentColor"})=>(
    SHARED PRIMITIVES
 ═══════════════════════════════════════════ */
 const ss=(extra={})=>({
-  background:"var(--panel2)",border:"1.5px solid var(--border)",color:"var(--text)",
-  borderRadius:8,padding:"7px 10px",fontSize:12,fontFamily:"Inter,DM Sans,sans-serif",
+  background:"var(--panel2)",border:"1px solid var(--border)",color:"var(--text)",
+  borderRadius:4,padding:"7px 10px",fontSize:15,fontFamily:"var(--font-ui)",
   cursor:"pointer",outline:"none",...extra,
 });
 
 function Btn({onClick,active,children,title,disabled,style={},className=""}){
   return(
-    <button onClick={onClick} title={title} disabled={disabled} className={className}
-      style={{display:"flex",alignItems:"center",gap:6,padding:"0 12px",height:36,
-        background:active?"var(--accent)":"var(--panel)",
-        border:`1.5px solid ${active?"var(--accent)":"var(--border)"}`,
-        borderRadius:10,cursor:disabled?"not-allowed":"pointer",
-        color:active?"#fff":"var(--text-muted)",fontSize:12,fontWeight:600,
-        fontFamily:"Inter,DM Sans,sans-serif",whiteSpace:"nowrap",
-        transition:"all 0.15s",opacity:disabled?0.5:1,...style}}>
+    <button onClick={onClick} title={title} disabled={disabled} className={"geohub-btn "+className}
+      style={{display:"flex",alignItems:"center",gap:6,padding:"0 12px",height:40,
+        background:active?"var(--accent-soft)":"var(--panel)",
+        border:`1px solid ${active?"var(--accent)":"var(--border)"}`,
+        borderRadius:4,cursor:disabled?"not-allowed":"pointer",
+        color:active?"var(--accent)":"var(--text-muted)",fontSize:15,fontWeight:600,
+        fontFamily:"var(--font-ui)",whiteSpace:"nowrap",
+        opacity:disabled?0.5:1,...style}}>
       {children}
     </button>
   );
@@ -332,22 +317,20 @@ function Btn({onClick,active,children,title,disabled,style={},className=""}){
 function Modal({title,subtitle,onClose,width=420,children}){
   return(
     <div style={{position:"fixed",inset:0,zIndex:1000,display:"flex",alignItems:"center",
-      justifyContent:"center",background:"rgba(10,16,28,0.7)",backdropFilter:"blur(4px)"}}
-      onClick={onClose}>
-      <div style={{background:"var(--panel)",border:"1.5px solid var(--border)",borderRadius:16,
-        width,maxHeight:"82vh",display:"flex",flexDirection:"column",
-        boxShadow:"0 32px 80px var(--shadow)"}} onClick={e=>e.stopPropagation()}>
+      justifyContent:"center",background:"var(--backdrop)"}}
+      className="fade" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label={title} style={{background:"var(--panel)",border:"1px solid var(--border)",borderRadius:4,
+        width,maxWidth:"calc(100vw - 24px)",maxHeight:"86vh",display:"flex",flexDirection:"column",
+        boxShadow:"0 8px 28px var(--shadow)"}} onClick={e=>e.stopPropagation()}>
         <div style={{padding:"14px 18px",borderBottom:"1px solid var(--border)",
           display:"flex",alignItems:"center",justifyContent:"space-between",flexShrink:0}}>
           <div>
-            <div style={{fontSize:13,fontWeight:700,letterSpacing:"0.05em",color:"var(--accent)",
-              fontFamily:"Inter,DM Sans,sans-serif"}}>{title}</div>
-            {subtitle&&<div style={{fontSize:10,color:"var(--text-muted)",marginTop:2,
-              fontFamily:"Inter,DM Sans,sans-serif"}}>{subtitle}</div>}
+            <div style={{fontSize:22,fontWeight:600,lineHeight:1.2,fontFamily:"var(--font-text)"}}>{title}</div>
+            {subtitle&&<div style={{fontSize:15,color:"var(--text-muted)",marginTop:2,
+              fontFamily:"var(--font-ui)"}}>{subtitle}</div>}
           </div>
-          <button onClick={onClose}
-            style={{background:"none",border:"none",cursor:"pointer",color:"var(--text-muted)",padding:4}}>
-            <Icon name="x" size={16}/>
+          <button onClick={onClose} aria-label="Close" className="geohub-icon-btn">
+            <Icon name="x" size={18}/>
           </button>
         </div>
         {children}
@@ -358,8 +341,7 @@ function Modal({title,subtitle,onClose,width=420,children}){
 
 function EmptyMsg({children}){
   return(
-    <div style={{padding:"32px 24px",textAlign:"center",fontSize:12,
-      color:"var(--text-muted)",fontFamily:"Inter,DM Sans,sans-serif",opacity:0.6}}>
+    <div style={{padding:"16px",fontSize:16,color:"var(--text-muted)"}}>
       {children}
     </div>
   );
@@ -370,7 +352,7 @@ function EmptyMsg({children}){
 ═══════════════════════════════════════════ */
 function legendSwatch(geomType,color,shape="circle",w=22,h=14){
   if(geomType==="Polygon")
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect x="1" y="1" width="${w-2}" height="${h-2}" rx="2" fill="${color}" stroke="${color}" stroke-width="1"/></svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect x="1" y="1" width="${w-2}" height="${h-2}" rx="1" fill="${color}" stroke="${color}" stroke-width="1"/></svg>`;
   if(geomType==="Line")
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><line x1="2" y1="${h/2}" x2="${w-2}" y2="${h/2}" stroke="${color}" stroke-width="2.5" stroke-linecap="round"/></svg>`;
   const r=Math.min(w,h),cx=r/2;
@@ -390,13 +372,13 @@ function legendSwatch(geomType,color,shape="circle",w=22,h=14){
 function makePointSVG(shape,color,size=16){
   const r=size/2;let inner="";
   switch(shape){
-    case "square":   inner=`<rect x="1" y="1" width="${size-2}" height="${size-2}" rx="2" fill="${color}" stroke="#111" stroke-width="1"/>`;break;
-    case "triangle": inner=`<polygon points="${r},1 ${size-1},${size-1} 1,${size-1}" fill="${color}" stroke="#111" stroke-width="1"/>`;break;
-    case "diamond":  inner=`<polygon points="${r},1 ${size-1},${r} ${r},${size-1} 1,${r}" fill="${color}" stroke="#111" stroke-width="1"/>`;break;
-    case "star":{const pts=Array.from({length:10},(_,i)=>{const a=(i*Math.PI)/5-Math.PI/2,rd=i%2===0?r-1:r*0.42;return`${r+rd*Math.cos(a)},${r+rd*Math.sin(a)}`;});inner=`<polygon points="${pts.join(" ")}" fill="${color}" stroke="#111" stroke-width="0.8"/>`;break;}
+    case "square":   inner=`<rect x="1" y="1" width="${size-2}" height="${size-2}" rx="2" fill="${color}" stroke="#fff" stroke-width="1"/>`;break;
+    case "triangle": inner=`<polygon points="${r},1 ${size-1},${size-1} 1,${size-1}" fill="${color}" stroke="#fff" stroke-width="1"/>`;break;
+    case "diamond":  inner=`<polygon points="${r},1 ${size-1},${r} ${r},${size-1} 1,${r}" fill="${color}" stroke="#fff" stroke-width="1"/>`;break;
+    case "star":{const pts=Array.from({length:10},(_,i)=>{const a=(i*Math.PI)/5-Math.PI/2,rd=i%2===0?r-1:r*0.42;return`${r+rd*Math.cos(a)},${r+rd*Math.sin(a)}`;});inner=`<polygon points="${pts.join(" ")}" fill="${color}" stroke="#fff" stroke-width="0.8"/>`;break;}
     case "cross":    inner=`<line x1="${r}" y1="2" x2="${r}" y2="${size-2}" stroke="${color}" stroke-width="3.5" stroke-linecap="round"/><line x1="2" y1="${r}" x2="${size-2}" y2="${r}" stroke="${color}" stroke-width="3.5" stroke-linecap="round"/>`;break;
-    case "hexagon":{const hp=Array.from({length:6},(_,i)=>{const a=(Math.PI/3)*i-Math.PI/6;return`${r+(r-1.5)*Math.cos(a)},${r+(r-1.5)*Math.sin(a)}`;});inner=`<polygon points="${hp.join(" ")}" fill="${color}" stroke="#111" stroke-width="1"/>`;break;}
-    default: inner=`<circle cx="${r}" cy="${r}" r="${r-1}" fill="${color}" stroke="#111" stroke-width="1"/>`;
+    case "hexagon":{const hp=Array.from({length:6},(_,i)=>{const a=(Math.PI/3)*i-Math.PI/6;return`${r+(r-1.5)*Math.cos(a)},${r+(r-1.5)*Math.sin(a)}`;});inner=`<polygon points="${hp.join(" ")}" fill="${color}" stroke="#fff" stroke-width="1"/>`;break;}
+    default: inner=`<circle cx="${r}" cy="${r}" r="${r-1}" fill="${color}" stroke="#fff" stroke-width="1"/>`;
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${inner}</svg>`;
 }
@@ -406,14 +388,6 @@ function makePointSVG(shape,color,size=16){
    Derives colorMap from the layer itself —
    never depends on external shared state.
 ═══════════════════════════════════════════ */
-function buildColorMap(features,field){
-  if(!features?.length||!field) return {};
-  const vals=[...new Set(features.map(f=>String(f.properties?.[field]??"N/A")))];
-  const map={};
-  vals.forEach((v,i)=>{map[v]=CHART_PALETTE[i%CHART_PALETTE.length];});
-  return map;
-}
-
 function buildChartData(features,field,geomType,chartMode,colorMap){
   if(!features?.length||!field) return null;
   const totals={};
@@ -435,8 +409,8 @@ function buildChartData(features,field,geomType,chartMode,colorMap){
   let labels=Object.keys(totals).sort((a,b)=>totals[b]-totals[a]).slice(0,25);
   const raw=labels.map(l=>totals[l]);
   const displaySum=raw.reduce((s,v)=>s+v,0);
-  let pcts=raw.map(v=>displaySum>0?+((v/displaySum)*100).toFixed(2):0);
-  if(pcts.length>0){const diff=100-pcts.reduce((s,v)=>s+v,0);pcts[pcts.length-1]=+(pcts[pcts.length-1]+diff).toFixed(2);}
+  let pcts=raw.map(v=>displaySum>0?+((v/displaySum)*100).toFixed(1):0);
+  if(pcts.length>0){const diff=100-pcts.reduce((s,v)=>s+v,0);pcts[pcts.length-1]=+(pcts[pcts.length-1]+diff).toFixed(1);}
   const unit=chartMode==="area"
     ?(raw.some(v=>v>=1e6)?"km²":raw.some(v=>v>=1e4)?"ha":"m²")
     :"features";
@@ -450,59 +424,102 @@ function buildChartData(features,field,geomType,chartMode,colorMap){
 /* ═══════════════════════════════════════════
    CHART INNER  (key-forced remount = no bug)
 ═══════════════════════════════════════════ */
-function ChartInner({built,chartType,isDark}){
-  const ref=useRef(null), inst=useRef(null);
+const BAR_ROW=32;
+const fmtNum=v=>typeof v==="number"?v.toLocaleString(undefined,{maximumFractionDigits:2}):v;
+
+function ChartInner({built,chartType,isDark,animKey}){
+  const ref=useRef(null), inst=useRef(null), grown=useRef({key:null,at:0});
   useEffect(()=>{
     if(!ref.current||!built) return;
     if(inst.current){inst.current.destroy();inst.current=null;}
     const {labels,values,colors,unit,percentages}=built;
-    const tc=isDark?"#ddd7ca":"#29322d", gc=isDark?"#2a3530":"#eadfce";
-    const isPolar=chartType==="pie"||chartType==="donut";
+    const ink=isDark?"#ECECEC":"#111111",quiet=isDark?"#9A9A9A":"#5C5C5C",
+      line=isDark?"#2A2D31":"#E3E3E3",surface=isDark?"#181B1E":"#F5F5F5";
+    const isPolar=chartType==="pie"||chartType==="donut",isBar=chartType==="bar";
+    const font={size:15,family:"Barlow Condensed",weight:500},mono={size:13,family:"IBM Plex Mono"};
+    // Grow on load and after a filter, but stay still while the map is panned
+    const now=performance.now(),g=grown.current;
+    const grow=g.key!==animKey||now-g.at<100;
+    if(g.key!==animKey) grown.current={key:animKey,at:now};
+    const tag=i=>`${fmtNum(values[i])}${unit==="features"?"":" "+unit}`;
+    const room=isBar?Math.max(...labels.map((_,i)=>tag(i).length))*8+14:8;
+    const valueLabels={id:"valueLabels",afterDatasetsDraw(ch){
+      const c=ch.ctx;c.save();c.font=`500 13px "IBM Plex Mono"`;c.fillStyle=ink;c.textBaseline="middle";
+      ch.getDatasetMeta(0).data.forEach((el,i)=>c.fillText(tag(i),el.x+8,el.y));c.restore();
+    }};
     inst.current=new window.Chart(ref.current.getContext("2d"),{
       type:chartType==="area"?"line":chartType==="donut"?"doughnut":chartType,
+      plugins:isBar?[valueLabels]:[],
       data:{labels,datasets:[{
         data:values,
-        backgroundColor:isPolar||chartType==="bar"?colors:chartType==="line"?"transparent":colors,
-        borderColor:colors,
-        borderWidth:isPolar?2:chartType==="bar"?0:2,
-        tension:0.4,fill:chartType==="area",
-        pointRadius:(chartType==="line"||chartType==="area")?5:0,
-        pointBackgroundColor:colors,pointBorderColor:"#fff",pointBorderWidth:1.5,
-        hoverOffset:isPolar?8:0,
+        backgroundColor:isPolar||isBar?colors:line,
+        borderColor:isPolar?surface:quiet,
+        borderWidth:isPolar?2:isBar?0:2,
+        barThickness:18,tension:0,fill:chartType==="area",
+        pointRadius:isPolar||isBar?0:5,
+        pointBackgroundColor:colors,pointBorderColor:surface,pointBorderWidth:2,
       }]},
       options:{
-        responsive:true,maintainAspectRatio:false,animation:{duration:250},layout:{padding:6},
+        responsive:true,maintainAspectRatio:false,indexAxis:isBar?"y":"x",
+        animation:grow&&!reducedMotion()?{duration:500,easing:"easeOutCubic"}:false,
+        layout:{padding:isBar?{right:room}:6},
         plugins:{
-          legend:{display:isPolar,position:"bottom",labels:{
-            color:tc,font:{size:10,family:"Inter,DM Sans,sans-serif"},
-            padding:8,boxWidth:12,usePointStyle:true,
+          legend:{display:isPolar,position:"right",align:"center",labels:{
+            color:ink,font,padding:9,boxWidth:12,boxHeight:12,
             generateLabels:ch=>{
               const ds=ch.data.datasets[0];
               return ch.data.labels.map((lbl,i)=>({
-                text:`${lbl}  ${built.percentages[i]}%`,
-                fillStyle:ds.backgroundColor[i],
-                strokeStyle:ds.backgroundColor[i],
-                fontColor:tc,
-                color:tc,
-                lineWidth:0,hidden:false,index:i,
+                text:`${lbl}  ${percentages[i]}%`,
+                fillStyle:ds.backgroundColor[i],strokeStyle:ds.backgroundColor[i],
+                fontColor:ink,color:ink,lineWidth:0,hidden:false,index:i,
               }));
             },
           }},
-          tooltip:{backgroundColor:isDark?"#162030":"#fff",titleColor:tc,bodyColor:isDark?"#8fa5bc":"#5a6e85",
-            borderColor:isDark?"#2a3d55":"#d8d3c8",borderWidth:1,padding:10,cornerRadius:8,
-            callbacks:{label:ctx=>{const pct=built.percentages[ctx.dataIndex];const val=ctx.parsed.y??ctx.parsed;return`  ${val.toLocaleString()} ${unit}  (${pct}%)`;}},
+          tooltip:{backgroundColor:isDark?"#0F1113":"#FFFFFF",titleColor:ink,bodyColor:ink,titleFont:{...font,weight:600},bodyFont:mono,
+            borderColor:line,borderWidth:1,padding:10,cornerRadius:4,displayColors:false,
+            callbacks:{label:ctx=>`${fmtNum(values[ctx.dataIndex])} ${unit} (${percentages[ctx.dataIndex]}%)`},
           },
         },
-        scales:isPolar?{}:{
-          x:{ticks:{color:tc,font:{size:9,family:"Inter,DM Sans,sans-serif"},maxRotation:40},grid:{color:gc}},
-          y:{ticks:{color:tc,font:{size:9,family:"Inter,DM Sans,sans-serif"}},grid:{color:gc},beginAtZero:true,
-             title:{display:!!unit,text:unit,color:isDark?"#7a8fa8":"#5a6e85",font:{size:9}}},
+        scales:isPolar?{}:isBar?{
+          x:{display:false,beginAtZero:true},
+          y:{grid:{display:false},border:{color:line},ticks:{color:ink,font,autoSkip:false,
+            callback(v){const l=this.getLabelForValue(v);return l.length>22?l.slice(0,21)+"…":l;}}},
+        }:{
+          x:{ticks:{color:ink,font,maxRotation:40},grid:{display:false},border:{color:line}},
+          y:{ticks:{color:quiet,font:mono},grid:{color:line},border:{display:false},beginAtZero:true,
+             title:{display:!!unit,text:unit,color:quiet,font}},
         },
       },
     });
     return()=>{if(inst.current){inst.current.destroy();inst.current=null;}};
-  },[built,chartType,isDark]);
-  return <canvas ref={ref} style={{width:"100%",height:"100%"}}/>;
+  },[built,chartType,isDark,animKey]);
+  return <canvas ref={ref} role="img" aria-label={built?.labels.map((l,i)=>`${l} ${fmtNum(built.values[i])} ${built.unit}`).join(", ")}
+    style={{width:"100%",height:"100%"}}/>;
+}
+
+/* Bars get a fixed row height, so long lists scroll and are never squeezed */
+function ChartBody({built,chartType,field,chartKey,isDark,animKey,height}){
+  if(!built) return <EmptyMsg>{field?"Nothing in this part of the map.":"Choose a field to see a chart."}</EmptyMsg>;
+  const type=chartType||"bar";
+  if(type==="table") return <TableWidget built={built}/>;
+  const h=type==="bar"?built.labels.length*BAR_ROW+12:height;
+  return(
+    <div style={{height:typeof h==="number"?h:"100%",minHeight:type==="bar"?0:180,position:"relative"}}>
+      <ChartInner key={chartKey} built={built} chartType={type} isDark={isDark} animKey={animKey}/>
+    </div>
+  );
+}
+
+function ChartTitle({field,mode,unit,all}){
+  if(!field) return null;
+  return(
+    <div style={{padding:"4px 0 10px"}}>
+      <div style={{fontSize:18,fontWeight:600,lineHeight:1.25}}>
+        {mode==="area"?"Area":"Number of features"} by {field}{mode==="area"&&unit?`, ${unit}`:""}
+      </div>
+      <div style={{fontSize:15,color:"var(--text-muted)"}}>{all?"All data":"Visible area only"}</div>
+    </div>
+  );
 }
 
 /* ═══════════════════════════════════════════
@@ -511,7 +528,7 @@ function ChartInner({built,chartType,isDark}){
    chartType, chartMode — fully independent.
    colorMap derived from layer data on the fly.
 ═══════════════════════════════════════════ */
-function ChartWidget({layers,visibleFeatsByLayer,config,onConfigChange,isDark,compact=false,applyFilters}){
+function ChartWidget({layers,visibleFeatsByLayer,config,onConfigChange,isDark,compact=false,applyFilters,customColorMap}){
   const {layerId,field,chartType,chartMode}=config;
 
   const layer=useMemo(()=>layers.find(l=>String(l.id)===String(layerId))||layers[0],[layers,layerId]);
@@ -529,12 +546,13 @@ function ChartWidget({layers,visibleFeatsByLayer,config,onConfigChange,isDark,co
   },[visibleFeatsByLayer,layer,applyFilters]);
 
   // ColorMap derived directly from this layer's full data for this field
-  const colorMap=useMemo(()=>buildColorMap(layer?.geojson?.features||[],field),[layer,field]);
+  const colorMap=useMemo(()=>classColours(layer?.geojson?.features||[],field,customColorMap?.[String(layer?.id)]),[layer,field,customColorMap]);
 
   const built=useMemo(()=>buildChartData(visibleFeats,field,geomType,chartMode||"count",colorMap),
     [visibleFeats,field,geomType,chartMode,colorMap]);
 
-  const chartKey=`${layer?.id}_${field}_${chartType}_${chartMode}_${visibleFeats.length}_${isDark?'dk':'lt'}`;
+  const chartKey=`${layer?.id}_${field}_${chartType}_${chartMode}`;
+  const allData=!Array.isArray(visibleFeatsByLayer[String(layer?.id)]);
   const effectiveMode=chartMode||(geomType==="Polygon"?"area":"count");
 
   if(compact) return(
@@ -543,37 +561,34 @@ function ChartWidget({layers,visibleFeatsByLayer,config,onConfigChange,isDark,co
       <div style={{display:"flex",gap:5,padding:"8px 10px",borderBottom:"1px solid var(--border)",
         flexShrink:0,flexWrap:"wrap",alignItems:"center"}}>
         <select value={String(layer?.id||"")} onChange={e=>onConfigChange({layerId:e.target.value})}
-          style={{...ss(),flex:1,minWidth:60,fontSize:10,padding:"4px 6px"}}>
+          style={{...ss(),flex:1,minWidth:60,fontSize:15,padding:"4px 6px"}}>
           {layers.map(l=><option key={l.id} value={String(l.id)}>{l.name}</option>)}
         </select>
         <select value={field||""} onChange={e=>onConfigChange({field:e.target.value})}
-          style={{...ss(),flex:1,minWidth:60,fontSize:10,padding:"4px 6px"}}>
-          <option value="">— field —</option>
+          style={{...ss(),flex:1,minWidth:60,fontSize:15,padding:"4px 6px"}}>
+          <option value="">Choose a field</option>
           {fields.map(f=><option key={f} value={f}>{f}</option>)}
         </select>
         <select value={chartType||"bar"} onChange={e=>onConfigChange({chartType:e.target.value})}
-          style={{...ss(),width:54,fontSize:10,padding:"4px 4px"}}>
-          {["bar","pie","donut","line","area","table"].map(t=><option key={t} value={t}>{t}</option>)}
+          style={{...ss(),width:76,padding:"4px 6px"}}>
+          {[["bar","Bars"],["pie","Pie"],["donut","Donut"],["line","Line"],["area","Area"],["table","Table"]].map(([t,l])=><option key={t} value={t}>{l}</option>)}
         </select>
         {geomType==="Polygon"&&(
           <button onClick={()=>onConfigChange({chartMode:effectiveMode==="area"?"count":"area"})}
-            style={{...ss(),fontSize:9,padding:"4px 7px",fontWeight:700,
-              background:effectiveMode==="area"?"var(--accent)":"var(--panel2)",
-              border:`1.5px solid ${effectiveMode==="area"?"var(--accent)":"var(--border)"}`,
-              color:effectiveMode==="area"?"#fff":"var(--text-muted)"}}>
+            style={{...ss(),fontSize:15,padding:"4px 7px",fontWeight:600,
+              background:effectiveMode==="area"?"var(--accent-soft)":"var(--panel2)",
+              border:`1px solid ${effectiveMode==="area"?"var(--accent)":"var(--border)"}`,
+              color:effectiveMode==="area"?"var(--accent)":"var(--text-muted)"}}>
             {effectiveMode==="area"?"Area":"Count"}
           </button>
         )}
       </div>
       {/* Chart */}
-      <div style={{flex:1,minHeight:0,padding:chartType==="table"?0:"8px",overflow:"hidden"}}>
-        {chartType==="table"
-          ?<TableWidget built={built}/>
-          :<div style={{height:"100%"}}>
-            {built?<ChartInner key={chartKey} built={built} chartType={chartType||"bar"} isDark={isDark}/>
-              :<EmptyMsg>{field?"No visible features":"Select a field"}</EmptyMsg>}
-          </div>
-        }
+      <div style={{flex:1,minHeight:0,padding:"8px 12px",overflowY:"auto",display:"flex",flexDirection:"column"}}>
+        <ChartTitle field={field} mode={chartMode||"count"} unit={built?.unit} all={allData}/>
+        <div style={{flex:1,minHeight:0}}>
+          <ChartBody built={built} chartType={chartType} field={field} chartKey={chartKey} isDark={isDark} animKey={applyFilters} height="100%"/>
+        </div>
       </div>
     </div>
   );
@@ -589,30 +604,26 @@ function ChartWidget({layers,visibleFeatsByLayer,config,onConfigChange,isDark,co
         </select>
         <select value={field||""} onChange={e=>onConfigChange({field:e.target.value})}
           style={{...ss(),flex:1,minWidth:80}}>
-          <option value="">— field —</option>
+          <option value="">Choose a field</option>
           {fields.map(f=><option key={f} value={f}>{f}</option>)}
         </select>
         <select value={chartType||"bar"} onChange={e=>onConfigChange({chartType:e.target.value})}
-          style={{...ss(),width:68}}>
-          {["bar","pie","donut","line","area","table"].map(t=><option key={t} value={t}>{t}</option>)}
+          style={{...ss(),width:78}}>
+          {[["bar","Bars"],["pie","Pie"],["donut","Donut"],["line","Line"],["area","Area"],["table","Table"]].map(([t,l])=><option key={t} value={t}>{l}</option>)}
         </select>
         {geomType==="Polygon"&&(
           <button onClick={()=>onConfigChange({chartMode:effectiveMode==="area"?"count":"area"})}
-            style={{...ss(),fontWeight:700,fontSize:10,
-              background:effectiveMode==="area"?"var(--accent)":"var(--panel2)",
-              border:`1.5px solid ${effectiveMode==="area"?"var(--accent)":"var(--border)"}`,
-              color:effectiveMode==="area"?"#fff":"var(--text-muted)"}}>
+            style={{...ss(),fontWeight:600,fontSize:15,
+              background:effectiveMode==="area"?"var(--accent-soft)":"var(--panel2)",
+              border:`1px solid ${effectiveMode==="area"?"var(--accent)":"var(--border)"}`,
+              color:effectiveMode==="area"?"var(--accent)":"var(--text-muted)"}}>
             {effectiveMode==="area"?"Area":"Count"}
           </button>
         )}
       </div>
-      <div style={{height:250}}>
-        {chartType==="table"
-          ?<TableWidget built={built}/>
-          :(built
-            ?<ChartInner key={chartKey} built={built} chartType={chartType||"bar"} isDark={isDark}/>
-            :<EmptyMsg>{field?"No visible features":"Select a field"}</EmptyMsg>)
-        }
+      <ChartTitle field={field} mode={chartMode||"count"} unit={built?.unit} all={allData}/>
+      <div style={{maxHeight:380,overflowY:"auto"}}>
+        <ChartBody built={built} chartType={chartType} field={field} chartKey={chartKey} isDark={isDark} animKey={applyFilters} height={240}/>
       </div>
     </div>
   );
@@ -622,14 +633,14 @@ function TableWidget({built}){
   if(!built) return <EmptyMsg>No data</EmptyMsg>;
   const{labels,values,colors,unit,percentages}=built;
   return(
-    <div style={{overflowY:"auto",maxHeight:300}}>
-      <table style={{width:"100%",borderCollapse:"collapse",fontSize:11}}>
+    <div>
+      <table style={{width:"100%",borderCollapse:"collapse",fontSize:16}}>
         <thead>
-          <tr style={{borderBottom:"2px solid var(--border)",position:"sticky",top:0,background:"var(--panel)"}}>
+          <tr style={{borderBottom:"1px solid var(--border)",position:"sticky",top:0,background:"var(--panel)"}}>
             {["Class",unit==="features"?"Count":unit,"%",""].map(h=>(
-              <th key={h} style={{padding:"6px 10px",textAlign:h==="Class"?"left":"right",
-                color:"var(--text-muted)",fontWeight:600,fontSize:10,
-                fontFamily:"Inter,DM Sans,sans-serif",letterSpacing:"0.05em"}}>{h}</th>
+              <th key={h} style={{padding:"6px 6px",textAlign:h==="Class"?"left":"right",
+                color:"var(--text-muted)",fontWeight:600,fontSize:15,
+                fontFamily:"var(--font-ui)"}}>{h}</th>
             ))}
           </tr>
         </thead>
@@ -638,19 +649,19 @@ function TableWidget({built}){
             <tr key={val} style={{borderBottom:"1px solid var(--border)"}}
               onMouseEnter={e=>e.currentTarget.style.background="var(--hover)"}
               onMouseLeave={e=>e.currentTarget.style.background="transparent"}>
-              <td style={{padding:"6px 10px",display:"flex",alignItems:"center",gap:8}}>
+              <td style={{padding:"8px 6px",display:"flex",alignItems:"center",gap:8}}>
                 <span style={{width:10,height:10,borderRadius:2,background:colors[i],flexShrink:0,display:"inline-block"}}/>
                 <span style={{color:"var(--text)",overflow:"hidden",textOverflow:"ellipsis",
-                  whiteSpace:"nowrap",maxWidth:120,fontFamily:"Inter,DM Sans,sans-serif"}}>{val}</span>
+                  whiteSpace:"nowrap",maxWidth:120,fontFamily:"var(--font-ui)"}}>{val}</span>
               </td>
               <td style={{padding:"6px 10px",textAlign:"right",color:"var(--text)",
-                fontFamily:"monospace",fontVariantNumeric:"tabular-nums"}}>
+                fontFamily:"var(--font-mono)",fontVariantNumeric:"tabular-nums"}}>
                 {typeof values[i]==="number"?values[i].toLocaleString(undefined,{maximumFractionDigits:2}):values[i]}
               </td>
-              <td style={{padding:"6px 10px",textAlign:"right",color:"var(--text-muted)",fontFamily:"monospace"}}>
+              <td style={{padding:"6px 10px",textAlign:"right",color:"var(--text-muted)",fontFamily:"var(--font-mono)"}}>
                 {percentages[i]}%
               </td>
-              <td style={{padding:"6px 10px",width:50}}>
+              <td style={{padding:"6px 0 6px 6px",width:46}}>
                 <div style={{height:4,borderRadius:3,background:"var(--border)",overflow:"hidden"}}>
                   <div style={{height:"100%",width:`${percentages[i]}%`,background:colors[i],borderRadius:3}}/>
                 </div>
@@ -666,12 +677,12 @@ function TableWidget({built}){
 /* ═══════════════════════════════════════════
    LEGEND WIDGET  (standalone panel)
 ═══════════════════════════════════════════ */
-function LegendWidget({layers,visibleFeatsByLayer,config,onConfigChange}){
+function LegendWidget({layers,visibleFeatsByLayer,config,onConfigChange,customColorMap}){
   const {layerId,field}=config;
   const layer=layers.find(l=>String(l.id)===String(layerId))||layers[0];
   const geomType=detectGeomType(layer?.geojson);
   const fields=Object.keys(layer?.geojson?.features?.[0]?.properties||{});
-  const colorMap=useMemo(()=>buildColorMap(layer?.geojson?.features||[],field),[layer,field]);
+  const colorMap=useMemo(()=>classColours(layer?.geojson?.features||[],field,customColorMap?.[String(layer?.id)]),[layer,field,customColorMap]);
   const shapeMap=useMemo(()=>{
     const vals=Object.keys(colorMap);
     const m={};vals.forEach((v,i)=>{m[v]=POINT_SHAPES[i%POINT_SHAPES.length];});return m;
@@ -682,18 +693,18 @@ function LegendWidget({layers,visibleFeatsByLayer,config,onConfigChange}){
     <div style={{height:"100%",display:"flex",flexDirection:"column",overflow:"hidden"}}>
       <div style={{display:"flex",gap:6,padding:"8px 12px",borderBottom:"1px solid var(--border)",flexShrink:0}}>
         <select value={String(layer?.id||"")} onChange={e=>onConfigChange({layerId:e.target.value})}
-          style={{...ss(),flex:1,fontSize:10,padding:"4px 6px"}}>
+          style={{...ss(),flex:1,fontSize:15,padding:"4px 6px"}}>
           {layers.map(l=><option key={l.id} value={String(l.id)}>{l.name}</option>)}
         </select>
         <select value={field||""} onChange={e=>onConfigChange({field:e.target.value})}
-          style={{...ss(),flex:1,fontSize:10,padding:"4px 6px"}}>
-          <option value="">— field —</option>
+          style={{...ss(),flex:1,fontSize:15,padding:"4px 6px"}}>
+          <option value="">Choose a field</option>
           {fields.map(f=><option key={f} value={f}>{f}</option>)}
         </select>
       </div>
       <div style={{flex:1,overflowY:"auto",padding:"10px 12px"}}>
         {!field||Object.keys(colorMap).length===0
-          ?<EmptyMsg>Select layer and field</EmptyMsg>
+          ?<EmptyMsg>Choose a layer and a field.</EmptyMsg>
           :Object.entries(colorMap).map(([val,col])=>{
             const shape=shapeMap[val]||"circle";
             const cnt=visibleFeats.filter(f=>String(f.properties?.[field])===val).length;
@@ -702,9 +713,9 @@ function LegendWidget({layers,visibleFeatsByLayer,config,onConfigChange}){
                 padding:"5px 0",borderBottom:"1px solid var(--border)"}}>
                 <span dangerouslySetInnerHTML={{__html:legendSwatch(geomType,col,shape,22,14)}}
                   style={{flexShrink:0,display:"flex",alignItems:"center"}}/>
-                <span style={{flex:1,fontSize:12,color:"var(--text)",overflow:"hidden",
-                  textOverflow:"ellipsis",whiteSpace:"nowrap",fontFamily:"Inter,DM Sans,sans-serif"}}>{val}</span>
-                <span style={{fontSize:10,color:"var(--text-muted)",fontFamily:"monospace",flexShrink:0}}>{cnt}</span>
+                <span style={{flex:1,fontSize:15,color:"var(--text)",overflow:"hidden",
+                  textOverflow:"ellipsis",whiteSpace:"nowrap",fontFamily:"var(--font-ui)"}}>{val}</span>
+                <span style={{fontSize:13,color:"var(--text-muted)",fontFamily:"var(--font-mono)",flexShrink:0}}>{cnt}</span>
               </div>
             );
           })
@@ -719,15 +730,12 @@ function LegendWidget({layers,visibleFeatsByLayer,config,onConfigChange}){
 ═══════════════════════════════════════════ */
 function NorthArrow(){
   return(
-    <div style={{position:"absolute",right:14,top:110,zIndex:500,
-      width:38,height:38,background:"var(--panel)",border:"1.5px solid var(--border)",
-      borderRadius:10,display:"flex",alignItems:"center",justifyContent:"center",
-      boxShadow:"0 2px 8px var(--shadow)"}}>
-      <svg width="28" height="28" viewBox="0 0 28 28">
-        <text x="14" y="25" textAnchor="middle" fontSize="7" fontWeight="700"
-          fill="var(--text-muted)" fontFamily="Inter,DM Sans,sans-serif">N</text>
-        <polygon points="14,4 16.5,14 14,12 11.5,14" fill="var(--accent)"/>
-        <polygon points="14,22 16.5,14 14,16 11.5,14" fill="var(--border)"/>
+    <div style={{position:"absolute",right:14,top:12,zIndex:500,
+      width:40,height:46,background:"var(--bg)",border:"1px solid var(--border)",
+      borderRadius:4,display:"flex",alignItems:"center",justifyContent:"center"}}>
+      <svg width="30" height="36" viewBox="0 0 30 36" aria-label="North">
+        <polygon points="15,2 21,20 15,16 9,20" fill="var(--text)"/>
+        <text x="15" y="34" textAnchor="middle" fontSize="14" fontWeight="600" fill="var(--text)" fontFamily="var(--font-ui)">N</text>
       </svg>
     </div>
   );
@@ -752,9 +760,9 @@ function GeolocateButton({mapRef}){
       if(markerRef.current){markerRef.current.remove();markerRef.current=null;}
       mapRef.current.setView([lat,lng],15);
       markerRef.current=L.circleMarker([lat,lng],{
-        radius:10,color:"#ce7d35",fillColor:"#ce7d35",fillOpacity:0.35,weight:3,
+        radius:10,color:MAP_MARK,fillColor:MAP_MARK,fillOpacity:0.35,weight:3,
       }).addTo(mapRef.current)
-        .bindPopup(`<div style="font-family:Inter,sans-serif;font-size:12px;color:#29322d;padding:4px"><strong>You are here</strong><br/><span style="color:#667269;font-size:10px">${lat.toFixed(5)}, ${lng.toFixed(5)}</span></div>`)
+        .bindPopup(`<div><strong>You are here</strong><br/><span style="color:var(--text-muted)">${lat.toFixed(5)}, ${lng.toFixed(5)}</span></div>`)
         .openPopup();
       setTimeout(()=>setActive(false),3000);
     },err=>{
@@ -766,15 +774,12 @@ function GeolocateButton({mapRef}){
 
   return(
     <button onClick={locate} title="Go to my location"
-      style={{width:38,height:38,borderRadius:10,
-        background:active?"var(--accent)":loading?"var(--panel2)":"var(--panel)",
-        border:`1.5px solid ${active?"var(--accent)":"var(--border)"}`,
+      style={{width:40,height:40,borderRadius:4,
+        background:active?"var(--accent-soft)":loading?"var(--panel2)":"var(--panel)",
+        border:`1px solid ${active?"var(--accent)":"var(--border)"}`,
         cursor:loading?"not-allowed":"pointer",display:"flex",
         alignItems:"center",justifyContent:"center",
-        color:active?"#fff":"var(--text-muted)",
-        boxShadow:"0 2px 8px var(--shadow)",transition:"all 0.15s"}}
-      onMouseEnter={e=>{if(!loading&&!active){e.currentTarget.style.borderColor="var(--accent)";e.currentTarget.style.color="var(--accent)";}}}
-      onMouseLeave={e=>{if(!active){e.currentTarget.style.borderColor="var(--border)";e.currentTarget.style.color="var(--text-muted)";}}}
+        color:active?"var(--accent)":"var(--text-muted)",transition:"all 0.15s"}}
       disabled={loading}>
       {loading
         ?<div style={{width:14,height:14,border:"2px solid var(--accent)",borderTopColor:"transparent",borderRadius:"50%",animation:"spin 0.8s linear infinite"}}/>
@@ -815,8 +820,8 @@ function GeocoderSearch({mapRef}){
     if(!mapRef.current) return;
     const L=window.L,lat=+r.lat,lon=+r.lon;
     mapRef.current.setView([lat,lon],14);
-    const m=L.circleMarker([lat,lon],{radius:8,color:"#ce7d35",fillColor:"#ce7d35",fillOpacity:1,weight:2}).addTo(mapRef.current);
-    m.bindPopup(`<div style="font-family:Inter,sans-serif;font-size:12px;color:#29322d;min-width:160px;padding:4px"><strong>${r.display_name.split(",")[0]}</strong><br/><span style="color:#667269;font-size:10px">${r.display_name.split(",").slice(1,3).join(",")}</span></div>`).openPopup();
+    const m=L.circleMarker([lat,lon],{radius:8,color:MAP_MARK,fillColor:MAP_MARK,fillOpacity:1,weight:2}).addTo(mapRef.current);
+    m.bindPopup(`<div><strong>${esc(r.display_name.split(",")[0])}</strong><br/><span style="color:var(--text-muted)">${esc(r.display_name.split(",").slice(1,3).join(","))}</span></div>`).openPopup();
     setTimeout(()=>m.remove(),8000);
     setOpen(false);setQ("");setResults([]);
   };
@@ -824,24 +829,23 @@ function GeocoderSearch({mapRef}){
   return(
     <div style={{position:"relative"}}>
       <button onClick={()=>setOpen(p=>!p)} title="Search location"
-        style={{width:38,height:38,borderRadius:10,background:open?"var(--accent)":"var(--panel)",
-          border:`1.5px solid ${open?"var(--accent)":"var(--border)"}`,cursor:"pointer",
+        style={{width:40,height:40,borderRadius:4,background:open?"var(--accent-soft)":"var(--panel)",
+          border:`1px solid ${open?"var(--accent)":"var(--border)"}`,cursor:"pointer",
           display:"flex",alignItems:"center",justifyContent:"center",
-          color:open?"#fff":"var(--text-muted)",transition:"all 0.15s",
-          boxShadow:"0 2px 8px var(--shadow)"}}>
-        <Icon name="search" size={15} color={open?"#fff":"var(--text-muted)"}/>
+          color:open?"var(--accent)":"var(--text-muted)",transition:"all 0.15s"}}>
+        <Icon name="search" size={15} color={open?"var(--accent)":"var(--text-muted)"}/>
       </button>
       {open&&(
         <div style={{position:"absolute",bottom:46,right:0,width:300,
-          background:"var(--panel)",border:"1.5px solid var(--border)",
-          borderRadius:14,overflow:"hidden",boxShadow:"0 12px 40px var(--shadow)",zIndex:700}}>
+          background:"var(--panel)",border:"1px solid var(--border)",
+          borderRadius:4,overflow:"hidden",boxShadow:"0 8px 28px var(--shadow)",zIndex:700}}>
           <div style={{padding:"10px 12px",borderBottom:"1px solid var(--border)",
             display:"flex",alignItems:"center",gap:8}}>
             <Icon name="search" size={14} color="var(--text-muted)"/>
             <input ref={inputRef} value={q} onChange={e=>setQ(e.target.value)}
               placeholder="Search places…"
               style={{flex:1,background:"transparent",border:"none",outline:"none",
-                color:"var(--text)",fontSize:13,fontFamily:"Inter,DM Sans,sans-serif"}}/>
+                color:"var(--text)",fontSize:16,fontFamily:"var(--font-ui)"}}/>
             {loading&&<div style={{width:13,height:13,border:"2px solid var(--accent)",
               borderTopColor:"transparent",borderRadius:"50%",animation:"spin 0.8s linear infinite"}}/>}
             {!loading&&q&&<button onClick={()=>{setQ("");setResults([]);}}
@@ -860,21 +864,21 @@ function GeocoderSearch({mapRef}){
                   onMouseLeave={e=>e.currentTarget.style.background="transparent"}>
                   <Icon name="pin" size={14} color="var(--accent)"/>
                   <div>
-                    <div style={{fontSize:12,fontWeight:600,color:"var(--text)",
-                      fontFamily:"Inter,DM Sans,sans-serif"}}>{r.display_name.split(",")[0]}</div>
-                    <div style={{fontSize:10,color:"var(--text-muted)",marginTop:2,
-                      fontFamily:"Inter,DM Sans,sans-serif"}}>{r.display_name.split(",").slice(1,4).join(", ")}</div>
+                    <div style={{fontSize:15,fontWeight:600,color:"var(--text)",
+                      fontFamily:"var(--font-ui)"}}>{r.display_name.split(",")[0]}</div>
+                    <div style={{fontSize:15,color:"var(--text-muted)",marginTop:2,
+                      fontFamily:"var(--font-ui)"}}>{r.display_name.split(",").slice(1,4).join(", ")}</div>
                   </div>
                 </button>
               ))}
             </div>
           )}
           {results.length===0&&q.trim().length>=2&&!loading&&(
-            <div style={{padding:"16px 14px",fontSize:12,color:"var(--text-muted)",textAlign:"center",fontFamily:"Inter,DM Sans,sans-serif"}}>No results found</div>
+            <div style={{padding:"16px 14px",fontSize:15,color:"var(--text-muted)",textAlign:"center",fontFamily:"var(--font-ui)"}}>No results found</div>
           )}
           {q.trim().length<2&&(
-            <div style={{padding:"14px",fontSize:11,color:"var(--text-muted)",fontFamily:"Inter,DM Sans,sans-serif",lineHeight:1.6}}>
-              Search any place — Rwanda, mine sites, coordinates…
+            <div style={{padding:"14px",fontSize:15,color:"var(--text-muted)",fontFamily:"var(--font-ui)",lineHeight:1.6}}>
+              Search for a place, a mine site or coordinates.
             </div>
           )}
         </div>
@@ -887,15 +891,15 @@ function GeocoderSearch({mapRef}){
    SYMBOL EDITOR MODAL
 ═══════════════════════════════════════════ */
 function SymbolEditor({layer,customColorMap={},customShapeMap={},customOpacityMap={},customSizeMap={},
-  customOutlineColorMap={},customOutlineWidthMap={},customHollowMap={},primaryField,
+  customOutlineColorMap={},customOutlineWidthMap={},customHollowMap={},primaryField,imagery,
   onColorChange,onShapeChange,onOpacityChange,onSizeChange,
   onOutlineColorChange,onOutlineWidthChange,onHollowChange,onClose}){
   const geomType=detectGeomType(layer?.geojson);
   const isPoint=geomType==="Point",isPoly=geomType==="Polygon",isLine=geomType==="Line";
   const baseColorMap=useMemo(()=>buildColorMap(layer?.geojson?.features||[],primaryField),[layer,primaryField]);
   const cats=Object.keys(baseColorMap);
-  const getColor=cat=>customColorMap[cat]||baseColorMap[cat]||"#ce7d35";
-  const getOutline=cat=>customOutlineColorMap[cat]||getColor(cat);
+  const getColor=cat=>customColorMap[cat]||baseColorMap[cat]||NO_CLASS;
+  const getOutline=cat=>customOutlineColorMap[cat]||(isPoly&&imagery?"#ffffff":getColor(cat));
   const isHollow=cat=>!!customHollowMap[cat];
 
   // Global size shortcut for points
@@ -903,25 +907,25 @@ function SymbolEditor({layer,customColorMap={},customShapeMap={},customOpacityMa
   const applyGlobalSize=sz=>{setGlobalSize(sz);cats.forEach(cat=>onSizeChange(cat,sz));};
 
   const ColSwatch=({color,onChange,title=""})=>(
-    <div title={title} style={{position:"relative",width:24,height:24,borderRadius:5,
-      background:color,border:"2px solid var(--border)",overflow:"hidden",cursor:"pointer",flexShrink:0}}>
+    <div title={title} style={{position:"relative",width:40,height:40,borderRadius:4,
+      background:color,border:"1px solid var(--border)",overflow:"hidden",cursor:"pointer",flexShrink:0}}>
       <input type="color" value={color} onChange={e=>onChange(e.target.value)}
         style={{opacity:0,position:"absolute",inset:0,width:"100%",height:"100%",cursor:"pointer",padding:0}}/>
     </div>
   );
 
   return(
-    <Modal title="Symbol Editor" subtitle={`${geomType} Layer — ${layer?.name||""}`} onClose={onClose} width={520}>
+    <Modal title="Colours and symbols" subtitle={`${layer?.name||""} (${geomType.toLowerCase()} layer)`} onClose={onClose} width={700}>
       {/* Global point size */}
       {isPoint&&(
         <div style={{padding:"10px 18px",borderBottom:"1px solid var(--border)",
           display:"flex",alignItems:"center",gap:12,background:"var(--panel2)"}}>
-          <span style={{fontSize:11,fontWeight:600,color:"var(--text-muted)",
-            fontFamily:"Inter,DM Sans,sans-serif",whiteSpace:"nowrap"}}>ALL SIZES</span>
+          <span style={{fontSize:15,fontWeight:600,color:"var(--text-muted)",
+            fontFamily:"var(--font-ui)",whiteSpace:"nowrap"}}>All sizes</span>
           <input type="range" min="6" max="48" step="1" value={globalSize}
             onChange={e=>applyGlobalSize(+e.target.value)} style={{flex:1}}/>
-          <span style={{fontSize:12,fontWeight:700,color:"var(--accent)",
-            minWidth:32,textAlign:"right",fontFamily:"monospace"}}>{globalSize}px</span>
+          <span style={{fontSize:13,fontWeight:600,color:"var(--accent)",
+            minWidth:32,textAlign:"right",fontFamily:"var(--font-mono)"}}>{globalSize}px</span>
           <div style={{width:globalSize,height:globalSize,borderRadius:"50%",
             background:"var(--accent)",flexShrink:0,transition:"all 0.1s"}}/>
         </div>
@@ -929,23 +933,19 @@ function SymbolEditor({layer,customColorMap={},customShapeMap={},customOpacityMa
       {/* Column headers */}
       <div style={{display:"grid",
         gridTemplateColumns:isPoint
-          ?"32px 1fr 72px 60px 60px 56px"
-          :"32px 1fr 56px 56px 44px 56px",
-        gap:6,padding:"7px 16px",borderBottom:"1px solid var(--border)",
-        fontSize:9,color:"var(--text-muted)",fontWeight:700,
-        letterSpacing:"0.08em",fontFamily:"Inter,DM Sans,sans-serif",textTransform:"uppercase"}}>
-        <span/>
-        <span>CLASS</span>
-        {isPoint&&<span style={{textAlign:"center"}}>SHAPE</span>}
-        {!isPoint&&<span style={{textAlign:"center"}}>HOLLOW</span>}
-        <span style={{textAlign:"center"}}>FILL</span>
-        <span style={{textAlign:"center"}}>OUTLINE</span>
-        {isPoint&&<span style={{textAlign:"center"}}>SIZE</span>}
-        {!isPoint&&<span style={{textAlign:"center"}}>W</span>}
-        <span style={{textAlign:"center"}}>{isPoly?"FILL %":"OPACITY"}</span>
+          ?"minmax(0,1fr) 100px 52px 60px 120px 120px"
+          :"minmax(0,1fr) 92px 52px 60px 120px 120px",
+        gap:14,padding:"9px 18px",borderBottom:"1px solid var(--border)",
+        fontSize:15,color:"var(--text-muted)",fontWeight:600,fontFamily:"var(--font-ui)"}}>
+        <span>Class</span>
+        <span>{isPoint?"Shape":"Fill"}</span>
+        <span>Colour</span>
+        <span>Outline</span>
+        <span>{isPoint?"Size, px":"Outline width, px"}</span>
+        <span>Opacity</span>
       </div>
       <div style={{overflowY:"auto",flex:1}}>
-        {cats.length===0?<EmptyMsg>Select a classification field first</EmptyMsg>
+        {cats.length===0?<EmptyMsg>Choose a field first.</EmptyMsg>
           :cats.map(cat=>{
           const sz=customSizeMap[cat]||globalSize||16;
           const hollow=isHollow(cat);
@@ -953,44 +953,41 @@ function SymbolEditor({layer,customColorMap={},customShapeMap={},customOpacityMa
           return(
           <div key={cat} style={{display:"grid",
             gridTemplateColumns:isPoint
-              ?"32px 1fr 72px 60px 60px 56px"
-              :"32px 1fr 56px 56px 44px 56px",
-            gap:6,padding:"9px 16px",borderBottom:"1px solid var(--border)",alignItems:"center"}}>
-
-            {/* Fill color swatch (also main color for lines/points) */}
-            <ColSwatch color={getColor(cat)} onChange={v=>onColorChange(cat,v)} title="Fill colour"/>
+              ?"minmax(0,1fr) 100px 52px 60px 120px 120px"
+              :"minmax(0,1fr) 92px 52px 60px 120px 120px",
+            gap:14,padding:"8px 18px",borderBottom:"1px solid var(--border)",alignItems:"center"}}>
 
             {/* Class label with preview */}
             <div style={{display:"flex",alignItems:"center",gap:8,minWidth:0}}>
               <span dangerouslySetInnerHTML={{__html:legendSwatch(geomType,hollow?"transparent":getColor(cat),customShapeMap[cat]||"circle",22,13)}}
                 style={{flexShrink:0,display:"flex",alignItems:"center"}}/>
-              <span style={{fontSize:12,color:"var(--text)",overflow:"hidden",
-                textOverflow:"ellipsis",whiteSpace:"nowrap",fontFamily:"Inter,DM Sans,sans-serif"}}>{cat}</span>
+              <span style={{fontSize:15,color:"var(--text)",overflow:"hidden",
+                textOverflow:"ellipsis",whiteSpace:"nowrap",fontFamily:"var(--font-ui)"}}>{cat}</span>
             </div>
 
             {/* Shape (points) OR Hollow toggle (polygon/line) */}
             {isPoint?(
               <select value={customShapeMap[cat]||"circle"} onChange={e=>onShapeChange(cat,e.target.value)}
-                style={ss({fontSize:10,padding:"3px 5px"})}>
+                style={ss({fontSize:15,padding:"3px 5px"})}>
                 {POINT_SHAPES.map(s=><option key={s} value={s}>{s}</option>)}
               </select>
             ):(
               <button onClick={()=>onHollowChange(cat,!hollow)} title={hollow?"Click to fill":"Click for no fill (hollow)"}
-                style={{padding:"4px 8px",borderRadius:7,fontSize:10,fontWeight:700,cursor:"pointer",
-                  fontFamily:"Inter,DM Sans,sans-serif",border:"1.5px solid var(--border)",
-                  background:hollow?"var(--panel3)":"var(--accent-soft)",
-                  color:hollow?"var(--text-muted)":"var(--accent)"}}>
-                {hollow?"∅ Hollow":"● Filled"}
+                style={{padding:"4px 8px",borderRadius:4,fontSize:15,fontWeight:600,cursor:"pointer",
+                  fontFamily:"var(--font-ui)",border:"1px solid var(--border)",
+                  background:hollow?"transparent":"var(--panel3)",
+                  color:hollow?"var(--text-muted)":"var(--text)"}}>
+                {hollow?"No fill":"Filled"}
               </button>
             )}
 
             {/* Fill color picker (shown for all, greyed out when hollow) */}
-            <div style={{display:"flex",justifyContent:"center",opacity:hollow?0.3:1}}>
+            <div style={{opacity:hollow?0.3:1}}>
               <ColSwatch color={getColor(cat)} onChange={v=>{onColorChange(cat,v);}} title="Fill colour"/>
             </div>
 
             {/* Outline color picker */}
-            <div style={{display:"flex",justifyContent:"center"}}>
+            <div>
               <ColSwatch color={getOutline(cat)} onChange={v=>onOutlineColorChange(cat,v)} title="Outline colour"/>
             </div>
 
@@ -999,15 +996,15 @@ function SymbolEditor({layer,customColorMap={},customShapeMap={},customOpacityMa
               <div style={{display:"flex",alignItems:"center",gap:4}}>
                 <input type="range" min="6" max="48" step="1" value={sz}
                   onChange={e=>onSizeChange(cat,+e.target.value)} style={{flex:1}}/>
-                <span style={{fontSize:9,color:"var(--text-muted)",minWidth:18,
-                  textAlign:"right",fontFamily:"monospace"}}>{sz}</span>
+                <span style={{fontSize:13,color:"var(--text-muted)",minWidth:18,
+                  textAlign:"right",fontFamily:"var(--font-mono)"}}>{sz}</span>
               </div>
             ):(
               <div style={{display:"flex",alignItems:"center",gap:3}}>
                 <input type="range" min="0.5" max="8" step="0.5" value={outW}
                   onChange={e=>onOutlineWidthChange(cat,+e.target.value)} style={{flex:1}}/>
-                <span style={{fontSize:9,color:"var(--text-muted)",minWidth:16,
-                  textAlign:"right",fontFamily:"monospace"}}>{outW}</span>
+                <span style={{fontSize:13,color:"var(--text-muted)",minWidth:16,
+                  textAlign:"right",fontFamily:"var(--font-mono)"}}>{outW}</span>
               </div>
             )}
 
@@ -1016,18 +1013,13 @@ function SymbolEditor({layer,customColorMap={},customShapeMap={},customOpacityMa
               <input type="range" min="0" max="1" step="0.05"
                 value={customOpacityMap[cat]??0.85}
                 onChange={e=>onOpacityChange(cat,+e.target.value)} style={{flex:1}}/>
-              <span style={{fontSize:9,color:"var(--text-muted)",minWidth:24,
-                textAlign:"right",fontFamily:"monospace"}}>
+              <span style={{fontSize:13,color:"var(--text-muted)",minWidth:24,
+                textAlign:"right",fontFamily:"var(--font-mono)"}}>
                 {Math.round((customOpacityMap[cat]??0.85)*100)}%
               </span>
             </div>
           </div>
         )})}
-      </div>
-      <div style={{padding:"8px 16px",borderTop:"1px solid var(--border)",fontSize:11,
-        color:"var(--text-muted)",textAlign:"center",fontFamily:"Inter,DM Sans,sans-serif"}}>
-        {isPoint?"Fill colour · Shape · Size slider · Opacity"
-          :"∅ Hollow = no fill · Fill colour swatch · Outline colour swatch · Outline width · Opacity"}
       </div>
     </Modal>
   );
@@ -1084,8 +1076,8 @@ function passesAllFilters(filters,feature,layerId){
 }
 
 const FILTER_OPS=[
-  {op:"in",     label:"is any of  ✓"},
-  {op:"not_in", label:"is none of  ✗"},
+  {op:"in",     label:"is any of"},
+  {op:"not_in", label:"is none of"},
   {op:"=",      label:"equals exactly"},
   {op:"≠",      label:"does not equal"},
   {op:"contains",label:"contains text"},
@@ -1110,7 +1102,7 @@ function FilterRuleRow({rule,features,fields,onChange,onRemove}){
   };
 
   return(
-    <div style={{background:"var(--panel2)",border:"1px solid var(--border)",borderRadius:10,
+    <div style={{background:"var(--panel2)",border:"1px solid var(--border)",borderRadius:4,
       padding:"10px 12px",marginBottom:8}}>
       <div style={{display:"flex",gap:6,marginBottom:isMulti&&uniqueVals.length?8:0,flexWrap:"wrap"}}>
         {/* Field selector */}
@@ -1127,13 +1119,13 @@ function FilterRuleRow({rule,features,fields,onChange,onRemove}){
         {!isMulti&&(
           <select value={rule.val} onChange={e=>onChange({...rule,val:e.target.value})}
             style={{...ss(),flex:"1 1 110px"}}>
-            <option value="">— pick —</option>
+            <option value="">Choose a value</option>
             {uniqueVals.map(v=><option key={v} value={v}>{v}</option>)}
           </select>
         )}
         <button onClick={onRemove}
           style={{flex:"0 0 30px",height:32,background:"none",border:"1px solid var(--border)",
-            borderRadius:7,cursor:"pointer",color:"var(--danger)",display:"flex",
+            borderRadius:4,cursor:"pointer",color:"var(--danger)",display:"flex",
             alignItems:"center",justifyContent:"center"}}>
           <Icon name="x" size={13}/>
         </button>
@@ -1146,11 +1138,11 @@ function FilterRuleRow({rule,features,fields,onChange,onRemove}){
             const active=selected.includes(v);
             return(
               <button key={v} onClick={()=>toggleVal(v)}
-                style={{padding:"3px 10px",borderRadius:20,fontSize:11,fontWeight:active?700:400,
-                  cursor:"pointer",fontFamily:"Inter,DM Sans,sans-serif",
-                  background:active?"var(--accent)":"var(--panel3)",
-                  color:active?"#fff":"var(--text-muted)",
-                  border:`1.5px solid ${active?"var(--accent)":"var(--border)"}`,
+                style={{padding:"3px 10px",borderRadius:4,fontSize:15,fontWeight:active?600:500,
+                  cursor:"pointer",fontFamily:"var(--font-ui)",
+                  background:active?"var(--accent-soft)":"var(--panel3)",
+                  color:active?"var(--accent)":"var(--text-muted)",
+                  border:`1px solid ${active?"var(--accent)":"var(--border)"}`,
                   transition:"all 0.1s"}}>
                 {v}
               </button>
@@ -1159,7 +1151,7 @@ function FilterRuleRow({rule,features,fields,onChange,onRemove}){
         </div>
       )}
       {isMulti&&selected.length>0&&(
-        <div style={{marginTop:6,fontSize:11,color:"var(--text-muted)",fontFamily:"Inter,DM Sans,sans-serif"}}>
+        <div style={{marginTop:6,fontSize:15,color:"var(--text-muted)",fontFamily:"var(--font-ui)"}}>
           {selected.length} value{selected.length>1?"s":""} selected
         </div>
       )}
@@ -1183,35 +1175,34 @@ function FilterGroupCard({group,layers,activeLayerFeatures,allLayerFeatures,onCh
   const isOR=group.groupOp==="OR";
 
   return(
-    <div style={{border:`1.5px solid ${isOR?"var(--accent)":"var(--border)"}`,
-      borderRadius:12,marginBottom:12,overflow:"hidden",
-      boxShadow:isOR?"0 0 0 1px var(--accent-soft)":"none"}}>
+    <div style={{border:"1px solid var(--border)",
+      borderRadius:4,marginBottom:12,overflow:"hidden"}}>
       {/* Group header — plain language */}
       <div style={{display:"flex",alignItems:"center",gap:8,padding:"8px 12px",
         background:"var(--panel3)",borderBottom:"1px solid var(--border)",flexWrap:"wrap"}}>
         {/* Show/hide label */}
-        <span style={{fontSize:11,fontWeight:700,color:"var(--text-muted)",
-          fontFamily:"Inter,DM Sans,sans-serif",background:"var(--panel2)",
-          padding:"2px 8px",borderRadius:5,border:"1px solid var(--border)"}}>
+        <span style={{fontSize:15,fontWeight:600,color:"var(--text-muted)",
+          fontFamily:"var(--font-ui)",background:"var(--panel2)",
+          padding:"2px 8px",borderRadius:4,border:"1px solid var(--border)"}}>
           {index===0?"Show":"And also"}
         </span>
         {/* Layer scope pill */}
-        <span style={{fontSize:11,color:"var(--text-muted)",fontFamily:"Inter,DM Sans,sans-serif"}}>features in</span>
+        <span style={{fontSize:15,color:"var(--text-muted)",fontFamily:"var(--font-ui)"}}>features in</span>
         <select value={group.layerId} onChange={e=>onChange({...group,layerId:e.target.value})}
-          style={{...ss(),fontSize:11,padding:"3px 8px",flex:"1 1 100px",minWidth:80}}>
+          style={{...ss(),fontSize:15,padding:"3px 8px",flex:"1 1 100px",minWidth:80}}>
           <option value="all">all layers</option>
           {layers.map(l=><option key={l.id} value={String(l.id)}>{l.name}</option>)}
         </select>
         {/* Match mode */}
-        <span style={{fontSize:11,color:"var(--text-muted)",fontFamily:"Inter,DM Sans,sans-serif"}}>matching</span>
-        <div style={{display:"flex",borderRadius:7,overflow:"hidden",border:"1px solid var(--border)",flexShrink:0}}>
+        <span style={{fontSize:15,color:"var(--text-muted)",fontFamily:"var(--font-ui)"}}>matching</span>
+        <div style={{display:"flex",borderRadius:4,overflow:"hidden",border:"1px solid var(--border)",flexShrink:0}}>
           {[["OR","any rule"],["AND","all rules"]].map(([op,lbl])=>(
             <button key={op} onClick={()=>onChange({...group,groupOp:op})}
               title={op==="OR"?"Feature passes if ANY rule matches":"Feature passes only if ALL rules match"}
-              style={{padding:"3px 10px",fontSize:10,fontWeight:700,border:"none",cursor:"pointer",
-                fontFamily:"Inter,DM Sans,sans-serif",
-                background:group.groupOp===op?"var(--accent)":"var(--panel2)",
-                color:group.groupOp===op?"#fff":"var(--text-muted)"}}>
+              style={{padding:"3px 10px",fontSize:15,fontWeight:600,border:"none",cursor:"pointer",
+                fontFamily:"var(--font-ui)",
+                background:group.groupOp===op?"var(--accent-soft)":"var(--panel2)",
+                color:group.groupOp===op?"var(--accent)":"var(--text-muted)"}}>
               {lbl}
             </button>
           ))}
@@ -1225,18 +1216,18 @@ function FilterGroupCard({group,layers,activeLayerFeatures,allLayerFeatures,onCh
       {/* Rules list */}
       <div style={{padding:"10px 12px 4px"}}>
         {group.rules.length===0
-          ?<div style={{fontSize:11,color:"var(--text-muted)",padding:"8px 0",
-              fontFamily:"Inter,DM Sans,sans-serif",textAlign:"center"}}>
-              No rules yet — click "Add rule" below
+          ?<div style={{fontSize:15,color:"var(--text-muted)",padding:"8px 0",
+              fontFamily:"var(--font-ui)"}}>
+              No rules yet.
             </div>
           :group.rules.map((rule,ri)=>(
             <div key={rule.id}>
               {ri>0&&(
                 <div style={{display:"flex",alignItems:"center",gap:6,margin:"4px 0"}}>
                   <div style={{flex:1,height:1,background:"var(--border)"}}/>
-                  <span style={{fontSize:10,fontWeight:700,
+                  <span style={{fontSize:15,fontWeight:600,
                     color:isOR?"var(--accent)":"var(--text-muted)",
-                    fontFamily:"Inter,DM Sans,sans-serif",padding:"0 6px"}}>
+                    fontFamily:"var(--font-ui)",padding:"0 6px"}}>
                     {isOR?"OR":"AND"}
                   </span>
                   <div style={{flex:1,height:1,background:"var(--border)"}}/>
@@ -1251,9 +1242,9 @@ function FilterGroupCard({group,layers,activeLayerFeatures,allLayerFeatures,onCh
           ))
         }
         <button onClick={addRule}
-          style={{width:"100%",padding:"7px",border:"1px dashed var(--border)",borderRadius:8,
-            background:"none",cursor:"pointer",color:"var(--text-muted)",fontSize:11,
-            fontFamily:"Inter,DM Sans,sans-serif",marginBottom:8,
+          style={{width:"100%",padding:"7px",border:"1px dashed var(--border)",borderRadius:4,
+            background:"none",cursor:"pointer",color:"var(--text-muted)",fontSize:15,
+            fontFamily:"var(--font-ui)",marginBottom:8,
             display:"flex",alignItems:"center",justifyContent:"center",gap:6}}>
           <Icon name="plus" size={12}/> Add rule
         </button>
@@ -1281,14 +1272,11 @@ function FilterPanel({layers,features,allLayerFeatures,filters,onFiltersChange,o
   const removeGroup=id=>onFiltersChange(filters.filter(g=>g.id!==id));
 
   return(
-    <Modal title="Smart Filter" onClose={onClose} width={480}>
+    <Modal title="Filter" onClose={onClose} width={480}>
       <div style={{padding:"10px 16px 0",flex:1,overflowY:"auto",maxHeight:"65vh"}}>
         {filters.length===0
-          ?<div style={{textAlign:"center",padding:"28px 0",color:"var(--text-muted)",
-              fontSize:13,fontFamily:"Inter,DM Sans,sans-serif"}}>
-              <div style={{fontSize:28,marginBottom:8}}>🔍</div>
-              No filters — all features visible.<br/>
-              <span style={{fontSize:11}}>Add a filter group to start.</span>
+          ?<div style={{padding:"8px 0 18px",fontSize:16,color:"var(--text-muted)"}}>
+              No filters yet. Everything is shown.
             </div>
           :filters.map((g,i)=>(
             <FilterGroupCard key={g.id} group={g} index={i}
@@ -1300,23 +1288,23 @@ function FilterPanel({layers,features,allLayerFeatures,filters,onFiltersChange,o
           ))
         }
         <button onClick={addGroup}
-          style={{width:"100%",padding:"9px",border:"1.5px dashed var(--accent)",borderRadius:10,
-            background:"var(--accent-soft)",cursor:"pointer",color:"var(--accent)",fontSize:12,
-            fontFamily:"Inter,DM Sans,sans-serif",fontWeight:600,marginBottom:12,
+          style={{width:"100%",padding:"9px",border:"1px dashed var(--border)",borderRadius:4,
+            background:"none",cursor:"pointer",color:"var(--text)",fontSize:15,
+            fontFamily:"var(--font-ui)",fontWeight:600,marginBottom:12,
             display:"flex",alignItems:"center",justifyContent:"center",gap:7}}>
-          <Icon name="plus" size={13}/> Add Filter Group
+          <Icon name="plus" size={13}/> Add filter group
         </button>
       </div>
       {(filters.length>0)&&(
         <div style={{padding:"10px 16px",borderTop:"1px solid var(--border)",
           display:"flex",justifyContent:"space-between",alignItems:"center"}}>
-          <span style={{fontSize:11,color:"var(--text-muted)",fontFamily:"Inter,DM Sans,sans-serif",lineHeight:1.6}}>
+          <span style={{fontSize:15,color:"var(--text-muted)",fontFamily:"var(--font-ui)",lineHeight:1.6}}>
             <strong style={{color:"var(--accent)"}}>{activeCount} rule{activeCount!==1?"s":""} active</strong>
             {" · multiple groups are combined with "}<strong>AND</strong>
           </span>
           <button onClick={()=>onFiltersChange([])}
-            style={{fontSize:12,color:"var(--danger)",background:"none",border:"none",
-              cursor:"pointer",fontFamily:"Inter,DM Sans,sans-serif",flexShrink:0,marginLeft:8}}>
+            style={{fontSize:15,color:"var(--danger)",background:"none",border:"none",
+              cursor:"pointer",fontFamily:"var(--font-ui)",flexShrink:0,marginLeft:8}}>
             Clear all
           </button>
         </div>
@@ -1435,14 +1423,13 @@ function AttributeTable({layers,layerId,onLayerChange,onZoomToFeature,onBulkEdit
     window.addEventListener("mousemove",move);window.addEventListener("mouseup",up);
   };
 
-  const inp=extra=>({background:"var(--panel2)",border:"1.5px solid var(--border)",
-    borderRadius:8,padding:"6px 10px",fontSize:12,color:"var(--text)",
-    fontFamily:"Inter,DM Sans,sans-serif",outline:"none",...extra});
+  const inp=extra=>({background:"var(--panel2)",border:"1px solid var(--border)",
+    borderRadius:4,padding:"6px 10px",fontSize:15,color:"var(--text)",
+    fontFamily:"var(--font-ui)",outline:"none",...extra});
 
   return(
     <div style={{height,flexShrink:0,display:"flex",flexDirection:"column",
-      background:"var(--panel)",borderTop:"1.5px solid var(--border)",
-      boxShadow:"0 -6px 24px var(--shadow)",position:"relative",zIndex:80}}>
+      background:"var(--panel)",borderTop:"1px solid var(--border)",position:"relative",zIndex:80}}>
       {/* Drag handle */}
       <div onMouseDown={startResize} title="Drag to resize"
         style={{position:"absolute",top:-4,left:0,right:0,height:8,cursor:"ns-resize",zIndex:2}}/>
@@ -1451,7 +1438,7 @@ function AttributeTable({layers,layerId,onLayerChange,onZoomToFeature,onBulkEdit
       <div style={{display:"flex",alignItems:"center",gap:8,padding:"8px 12px",
         borderBottom:"1px solid var(--border)",flexShrink:0,flexWrap:"wrap"}}>
         <Icon name="table" size={14} color="var(--accent)"/>
-        <span style={{fontSize:12,fontWeight:700,color:"var(--text)",whiteSpace:"nowrap"}}>Attribute Table</span>
+        <span style={{fontSize:15,fontWeight:600,color:"var(--text)",whiteSpace:"nowrap"}}>Attribute table</span>
 
         <select value={String(layer?.id||"")} onChange={e=>onLayerChange(e.target.value)}
           style={{...inp(),minWidth:120}}>
@@ -1459,19 +1446,19 @@ function AttributeTable({layers,layerId,onLayerChange,onZoomToFeature,onBulkEdit
         </select>
 
         <div style={{display:"flex",alignItems:"center",gap:6,background:"var(--panel2)",
-          border:"1.5px solid var(--border)",borderRadius:8,padding:"4px 10px",minWidth:180}}>
+          border:"1px solid var(--border)",borderRadius:4,padding:"4px 10px",minWidth:180}}>
           <Icon name="search" size={12} color="var(--text-muted)"/>
           <input value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}}
             placeholder="Search all fields…"
             style={{flex:1,background:"transparent",border:"none",outline:"none",
-              color:"var(--text)",fontSize:12,fontFamily:"Inter,DM Sans,sans-serif"}}/>
+              color:"var(--text)",fontSize:15,fontFamily:"var(--font-ui)"}}/>
           {search&&<button onClick={()=>setSearch("")}
             style={{background:"none",border:"none",cursor:"pointer",color:"var(--text-muted)",padding:0}}>
             <Icon name="x" size={11}/>
           </button>}
         </div>
 
-        <span style={{fontSize:11,color:"var(--text-muted)",whiteSpace:"nowrap"}}>
+        <span style={{fontSize:15,color:"var(--text-muted)",whiteSpace:"nowrap"}}>
           {sorted.length.toLocaleString()} of {features.length.toLocaleString()} rows
           {selected.size>0&&<strong style={{color:"var(--accent)"}}> · {selected.size} selected</strong>}
         </span>
@@ -1480,24 +1467,24 @@ function AttributeTable({layers,layerId,onLayerChange,onZoomToFeature,onBulkEdit
           {selected.size>0&&(
             <>
               <button onClick={()=>setBulkOpen(p=>!p)}
-                style={{...ss(),fontSize:11,fontWeight:600,padding:"5px 10px",
-                  background:bulkOpen?"var(--accent)":"var(--panel2)",
-                  color:bulkOpen?"#fff":"var(--text-muted)",
-                  border:`1.5px solid ${bulkOpen?"var(--accent)":"var(--border)"}`}}>
-                <Icon name="edit2" size={11} color={bulkOpen?"#fff":"var(--text-muted)"}/> Edit Field
+                style={{...ss(),fontSize:15,fontWeight:600,padding:"5px 10px",
+                  background:bulkOpen?"var(--accent-soft)":"var(--panel2)",
+                  color:bulkOpen?"var(--accent)":"var(--text-muted)",
+                  border:`1px solid ${bulkOpen?"var(--accent)":"var(--border)"}`}}>
+                <Icon name="edit2" size={11} color={bulkOpen?"var(--accent)":"var(--text-muted)"}/> Edit field
               </button>
               <button onClick={deleteSelected}
-                style={{...ss(),fontSize:11,fontWeight:600,padding:"5px 10px",color:"var(--danger)"}}>
+                style={{...ss(),fontSize:15,fontWeight:600,padding:"5px 10px",color:"var(--danger)"}}>
                 <Icon name="trash" size={11} color="var(--danger)"/> Delete
               </button>
               <button onClick={clearSelection}
-                style={{...ss(),fontSize:11,padding:"5px 10px"}}>
+                style={{...ss(),fontSize:15,padding:"5px 10px"}}>
                 Clear
               </button>
             </>
           )}
           <button onClick={exportCSV} title="Export visible rows as CSV"
-            style={{...ss(),fontSize:11,fontWeight:600,padding:"5px 10px"}}>
+            style={{...ss(),fontSize:15,fontWeight:600,padding:"5px 10px"}}>
             <Icon name="csv" size={12}/> CSV
           </button>
           <button onClick={onClose}
@@ -1511,20 +1498,20 @@ function AttributeTable({layers,layerId,onLayerChange,onZoomToFeature,onBulkEdit
       {bulkOpen&&(
         <div style={{display:"flex",gap:8,alignItems:"center",padding:"8px 12px",
           borderBottom:"1px solid var(--border)",background:"var(--accent-soft)",flexShrink:0,flexWrap:"wrap"}}>
-          <span style={{fontSize:11,color:"var(--text)",fontWeight:600}}>
+          <span style={{fontSize:15,color:"var(--text)",fontWeight:600}}>
             Set field for {selected.size} row{selected.size>1?"s":""}:
           </span>
           <select value={bulkField} onChange={e=>setBulkField(e.target.value)} style={{...inp(),minWidth:120}}>
-            <option value="">— field —</option>
+            <option value="">Choose a field</option>
             {fields.map(f=><option key={f} value={f}>{f}</option>)}
           </select>
           <input value={bulkValue} onChange={e=>setBulkValue(e.target.value)}
             placeholder="new value" style={{...inp(),flex:1,minWidth:120}}/>
           <button onClick={applyBulkEdit} disabled={!bulkField}
-            style={{padding:"6px 16px",borderRadius:8,border:"none",
+            style={{padding:"6px 16px",borderRadius:4,border:"none",
               background:bulkField?"var(--accent)":"var(--border)",
-              color:bulkField?"#fff":"var(--text-muted)",
-              cursor:bulkField?"pointer":"not-allowed",fontSize:11,fontWeight:700,fontFamily:"inherit"}}>
+              color:bulkField?"var(--accent)":"var(--text-muted)",
+              cursor:bulkField?"pointer":"not-allowed",fontSize:15,fontWeight:600,fontFamily:"inherit"}}>
             Apply
           </button>
         </div>
@@ -1535,24 +1522,25 @@ function AttributeTable({layers,layerId,onLayerChange,onZoomToFeature,onBulkEdit
         {!layer||fields.length===0?(
           <EmptyMsg>No features on this layer yet</EmptyMsg>
         ):(
-          <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
+          <table style={{width:"100%",borderCollapse:"collapse",fontSize:15}}>
             <thead>
               <tr style={{position:"sticky",top:0,background:"var(--panel2)",zIndex:1}}>
-                <th style={{padding:"7px 10px",width:34,borderBottom:"1.5px solid var(--border)",
+                <th style={{padding:"7px 10px",width:34,borderBottom:"1px solid var(--border)",
                   borderRight:"1px solid var(--border)"}}>
                   <input type="checkbox" checked={pageAllSelected} onChange={togglePageAll}
                     style={{cursor:"pointer"}}/>
                 </th>
                 <th style={{padding:"7px 10px",width:44,textAlign:"right",color:"var(--text-muted)",
-                  fontSize:10,fontWeight:700,borderBottom:"1.5px solid var(--border)",
+                  fontSize:15,fontWeight:600,borderBottom:"1px solid var(--border)",
                   borderRight:"1px solid var(--border)"}}>#</th>
-                <th style={{padding:"7px 10px",width:36,borderBottom:"1.5px solid var(--border)",
+                <th style={{padding:"7px 10px",width:36,borderBottom:"1px solid var(--border)",
                   borderRight:"1px solid var(--border)"}}/>
                 {fields.map(f=>(
-                  <th key={f} onClick={()=>toggleSort(f)}
-                    style={{padding:"7px 10px",textAlign:"left",color:"var(--text)",fontWeight:700,
-                      fontSize:10,letterSpacing:"0.04em",textTransform:"uppercase",cursor:"pointer",
-                      borderBottom:"1.5px solid var(--border)",borderRight:"1px solid var(--border)",
+                  <th key={f} onClick={()=>toggleSort(f)} tabIndex={0} aria-sort={sortField===f?(sortDir==="asc"?"ascending":"descending"):"none"}
+                    onKeyDown={e=>{if(e.key==="Enter")toggleSort(f);}}
+                    style={{padding:"7px 10px",textAlign:"left",color:"var(--text)",fontWeight:600,
+                      fontSize:15,cursor:"pointer",
+                      borderBottom:"1px solid var(--border)",borderRight:"1px solid var(--border)",
                       whiteSpace:"nowrap",userSelect:"none"}}>
                     <span style={{display:"flex",alignItems:"center",gap:4}}>
                       {f}
@@ -1575,19 +1563,19 @@ function AttributeTable({layers,layerId,onLayerChange,onZoomToFeature,onBulkEdit
                       <input type="checkbox" checked={isSel} onChange={()=>toggleRow(i)} style={{cursor:"pointer"}}/>
                     </td>
                     <td style={{padding:"5px 10px",textAlign:"right",color:"var(--text-muted)",
-                      fontFamily:"monospace",fontSize:10,borderBottom:"1px solid var(--border)",
+                      fontFamily:"var(--font-mono)",fontSize:13,borderBottom:"1px solid var(--border)",
                       borderRight:"1px solid var(--border)"}}>{i+1}</td>
-                    <td style={{padding:"5px 8px",borderBottom:"1px solid var(--border)",
+                    <td style={{padding:"0 4px",borderBottom:"1px solid var(--border)",
                       borderRight:"1px solid var(--border)",textAlign:"center"}}
-                      onClick={()=>onZoomToFeature(f)} title="Zoom to feature">
-                      <Icon name="target" size={13} color="var(--accent)"/>
+                      title="Zoom to feature">
+                      <button className="geohub-icon-btn" aria-label="Zoom to feature" onClick={()=>onZoomToFeature(f)}><Icon name="target" size={16}/></button>
                     </td>
                     {fields.map(fld=>(
                       <td key={fld} onClick={()=>onZoomToFeature(f)}
                         style={{padding:"5px 10px",color:"var(--text)",whiteSpace:"nowrap",
                           overflow:"hidden",textOverflow:"ellipsis",maxWidth:220,
                           borderBottom:"1px solid var(--border)",borderRight:"1px solid var(--border)",
-                          fontFamily:"Inter,DM Sans,sans-serif"}}>
+                          fontFamily:"var(--font-ui)"}}>
                         {String(f.properties?.[fld]??"")}
                       </td>
                     ))}
@@ -1604,19 +1592,19 @@ function AttributeTable({layers,layerId,onLayerChange,onZoomToFeature,onBulkEdit
         <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:10,
           padding:"6px 12px",borderTop:"1px solid var(--border)",flexShrink:0}}>
           <button onClick={()=>setPage(p=>Math.max(0,p-1))} disabled={clampedPage===0}
-            style={{...ss({padding:"4px 10px",fontSize:11}),opacity:clampedPage===0?0.4:1}}>
+            style={{...ss({padding:"4px 10px",fontSize:15}),opacity:clampedPage===0?0.4:1}}>
             <Icon name="chevL" size={11}/>
           </button>
-          <span style={{fontSize:11,color:"var(--text-muted)",fontFamily:"monospace"}}>
+          <span style={{fontSize:13,color:"var(--text-muted)",fontFamily:"var(--font-mono)"}}>
             Page {clampedPage+1} / {totalPages}
           </span>
           <button onClick={()=>setPage(p=>Math.min(totalPages-1,p+1))} disabled={clampedPage>=totalPages-1}
-            style={{...ss({padding:"4px 10px",fontSize:11}),opacity:clampedPage>=totalPages-1?0.4:1}}>
+            style={{...ss({padding:"4px 10px",fontSize:15}),opacity:clampedPage>=totalPages-1?0.4:1}}>
             <Icon name="chevR" size={11}/>
           </button>
           {sorted.length>ATTR_PAGE_SIZE&&(
             <button onClick={selectAllFiltered}
-              style={{...ss({padding:"4px 10px",fontSize:11})}}>
+              style={{...ss({padding:"4px 10px",fontSize:15})}}>
               Select all {sorted.length.toLocaleString()} matching rows
             </button>
           )}
@@ -1721,57 +1709,57 @@ function CaptureModal({projectTitle,onClose}){
           onDragOver={e=>{e.preventDefault();setDragOver(true);}}
           onDragLeave={()=>setDragOver(false)}
           onDrop={onDrop}>
-          <div style={{fontSize:13,color:"var(--text)",lineHeight:1.7}}>
+          <div style={{fontSize:16,color:"var(--text)",lineHeight:1.7}}>
             Arrange the view the way you want it, then use your laptop's own screenshot tool:
           </div>
 
           {isMac?(
             <div style={{display:"flex",flexDirection:"column",gap:10}}>
-              <div style={{background:"var(--panel2)",border:"1.5px solid var(--border)",borderRadius:10,padding:"10px 14px"}}>
-                <div style={{fontSize:12,color:"var(--text-muted)",marginBottom:4}}>Recommended — copies straight to clipboard</div>
-                <div style={{fontSize:13,color:"var(--text)"}}>
+              <div style={{background:"var(--panel2)",border:"1px solid var(--border)",borderRadius:4,padding:"10px 14px"}}>
+                <div style={{fontSize:15,color:"var(--text-muted)",marginBottom:4}}>Recommended: copies straight to the clipboard</div>
+                <div style={{fontSize:16,color:"var(--text)"}}>
                   Press <strong style={{color:"var(--accent)"}}>⌘ + Control + Shift + 4</strong>, drag over the area.
                 </div>
               </div>
-              <div style={{background:"var(--panel2)",border:"1.5px solid var(--border)",borderRadius:10,padding:"10px 14px"}}>
-                <div style={{fontSize:12,color:"var(--text-muted)",marginBottom:4}}>Alternative — saves a file to your Desktop</div>
-                <div style={{fontSize:13,color:"var(--text)"}}>
+              <div style={{background:"var(--panel2)",border:"1px solid var(--border)",borderRadius:4,padding:"10px 14px"}}>
+                <div style={{fontSize:15,color:"var(--text-muted)",marginBottom:4}}>Or save a file to your desktop</div>
+                <div style={{fontSize:16,color:"var(--text)"}}>
                   Press <strong style={{color:"var(--accent)"}}>⌘ + Shift + 4</strong> (no Control) or <strong style={{color:"var(--accent)"}}>⌘ + Shift + 5</strong> for the on-screen toolbar. Then drag that file into this window (below).
                 </div>
               </div>
             </div>
           ):(
-            <div style={{background:"var(--panel2)",border:"1.5px solid var(--border)",borderRadius:10,padding:"10px 14px"}}>
-              <div style={{fontSize:13,color:"var(--text)"}}>
+            <div style={{background:"var(--panel2)",border:"1px solid var(--border)",borderRadius:4,padding:"10px 14px"}}>
+              <div style={{fontSize:16,color:"var(--text)"}}>
                 Press <strong style={{color:"var(--accent)"}}>Win + Shift + S</strong> and drag over the area.
               </div>
-              <div style={{fontSize:12,color:"var(--text-muted)",marginTop:4}}>Snip &amp; Sketch copies your selection straight to the clipboard automatically.</div>
+              <div style={{fontSize:15,color:"var(--text-muted)",marginTop:4}}>Snip &amp; Sketch copies your selection straight to the clipboard automatically.</div>
             </div>
           )}
 
-          <div style={{fontSize:13,color:"var(--text)",lineHeight:1.7}}>
+          <div style={{fontSize:16,color:"var(--text)",lineHeight:1.7}}>
             Then come back here and press <strong style={{color:"var(--accent)"}}>Ctrl/Cmd+V</strong>
             {!isSafari&&<> — or click the button below</>}.
           </div>
 
           {isSafari&&(
-            <div style={{fontSize:11,color:"var(--text-muted)",background:"var(--accent-soft)",borderRadius:8,padding:"8px 12px"}}>
+            <div style={{fontSize:15,color:"var(--text-muted)",background:"var(--accent-soft)",borderRadius:4,padding:"8px 12px"}}>
               Safari can't grab the clipboard with a click — Ctrl/Cmd+V (or dragging in a saved file below) is the reliable way here.
             </div>
           )}
 
-          {err&&<div style={{fontSize:12,color:"var(--danger)"}}>{err}</div>}
+          {err&&<div style={{fontSize:15,color:"var(--danger)"}}>{err}</div>}
 
           {!isSafari&&(
             <button onClick={grabFromClipboard} disabled={busy}
-              style={{padding:"12px 16px",borderRadius:10,border:"none",background:"var(--accent)",
-                color:"#fff",fontWeight:700,fontSize:13,cursor:busy?"not-allowed":"pointer",fontFamily:"inherit"}}>
-              {busy?"Checking clipboard…":"I've taken the screenshot — Insert it"}
+              style={{padding:"12px 16px",borderRadius:4,border:"none",background:"var(--accent)",
+                color:"var(--on-accent)",fontWeight:600,fontSize:16,cursor:busy?"not-allowed":"pointer",fontFamily:"inherit"}}>
+              {busy?"Checking clipboard…":"Insert my screenshot"}
             </button>
           )}
 
-          <div style={{border:`1.5px dashed ${dragOver?"var(--accent)":"var(--border)"}`,borderRadius:10,
-            padding:"18px 14px",textAlign:"center",fontSize:12,
+          <div style={{border:`1px dashed ${dragOver?"var(--accent)":"var(--border)"}`,borderRadius:4,
+            padding:"18px 14px",fontSize:15,
             color:dragOver?"var(--accent)":"var(--text-muted)",
             background:dragOver?"var(--accent-soft)":"transparent",transition:"all 0.12s"}}>
             …or drag a saved screenshot file in here
@@ -1780,22 +1768,22 @@ function CaptureModal({projectTitle,onClose}){
       )}
       {phase==="preview"&&(
         <div style={{padding:"16px 18px",display:"flex",flexDirection:"column",gap:12}}>
-          <img src={imgUrl} alt="Captured screenshot" style={{width:"100%",borderRadius:10,border:"1.5px solid var(--border)",display:"block"}}/>
-          <div style={{fontSize:11,color:"var(--text-muted)"}}>{imgSize.w}×{imgSize.h}px</div>
+          <img src={imgUrl} alt="Captured screenshot" style={{width:"100%",borderRadius:4,border:"1px solid var(--border)",display:"block"}}/>
+          <div style={{fontSize:15,color:"var(--text-muted)"}}>{imgSize.w}×{imgSize.h}px</div>
           <div style={{display:"flex",gap:8}}>
             <button onClick={download}
-              style={{flex:1,padding:"11px",borderRadius:10,border:"1.5px solid var(--border)",
-                background:"var(--panel2)",color:"var(--text)",fontWeight:600,fontSize:12,cursor:"pointer",fontFamily:"inherit"}}>
+              style={{flex:1,padding:"11px",borderRadius:4,border:"1px solid var(--border)",
+                background:"var(--panel2)",color:"var(--text)",fontWeight:600,fontSize:15,cursor:"pointer",fontFamily:"inherit"}}>
               Download PNG
             </button>
             <button onClick={saveAsPdf}
-              style={{flex:1,padding:"11px",borderRadius:10,border:"1.5px solid var(--border)",
-                background:"var(--panel2)",color:"var(--text)",fontWeight:600,fontSize:12,cursor:"pointer",fontFamily:"inherit"}}>
+              style={{flex:1,padding:"11px",borderRadius:4,border:"1px solid var(--border)",
+                background:"var(--panel2)",color:"var(--text)",fontWeight:600,fontSize:15,cursor:"pointer",fontFamily:"inherit"}}>
               Save as PDF
             </button>
           </div>
           <button onClick={retake}
-            style={{background:"none",border:"none",color:"var(--text-muted)",fontSize:12,
+            style={{background:"none",border:"none",color:"var(--text-muted)",fontSize:15,
               cursor:"pointer",textDecoration:"underline",fontFamily:"inherit"}}>
             Retake
           </button>
@@ -1810,18 +1798,23 @@ function CaptureModal({projectTitle,onClose}){
 ═══════════════════════════════════════════ */
 function LayoutPicker({onPick,onClose}){
   return(
-    <Modal title="Dashboard Layout" subtitle="Choose how to arrange your workspace" onClose={onClose} width={480}>
+    <Modal title="Dashboard layout" subtitle="Choose where the map and charts go" onClose={onClose} width={480}>
       <div style={{padding:20,display:"grid",gridTemplateColumns:"1fr 1fr",gap:14}}>
         {Object.entries(LAYOUT_TEMPLATES).map(([key,tpl])=>(
           <button key={key} onClick={()=>{onPick(key);onClose();}}
             style={{padding:"20px 16px",background:"var(--panel2)",
-              border:"1.5px solid var(--border)",borderRadius:14,cursor:"pointer",
-              textAlign:"center",transition:"all 0.15s",fontFamily:"inherit"}}
+              border:"1px solid var(--border)",borderRadius:4,cursor:"pointer",
+              textAlign:"left",fontFamily:"inherit"}}
             onMouseEnter={e=>{e.currentTarget.style.borderColor="var(--accent)";e.currentTarget.style.background="var(--accent-soft)";}}
             onMouseLeave={e=>{e.currentTarget.style.borderColor="var(--border)";e.currentTarget.style.background="var(--panel2)";}}>
-            <div style={{fontSize:32,marginBottom:10}}>{tpl.icon}</div>
-            <div style={{fontSize:14,fontWeight:700,color:"var(--text)",marginBottom:4,fontFamily:"Inter,DM Sans,sans-serif"}}>{tpl.label}</div>
-            <div style={{fontSize:11,color:"var(--text-muted)",fontFamily:"Inter,DM Sans,sans-serif"}}>{tpl.desc}</div>
+            <div aria-hidden="true" style={{display:"grid",gap:3,height:84,marginBottom:14,gridTemplateAreas:tpl.areas,
+              gridTemplateColumns:tpl.cols.replace(/(\d+)px/g,(_,n)=>n/12+"px"),gridTemplateRows:tpl.rows.replace(/(\d+)px/g,(_,n)=>n/10+"px")}}>
+              {[...new Set(tpl.areas.match(/\w+/g))].map(a=>(
+                <div key={a} style={{gridArea:a,background:a==="map"||a==="tr"?"var(--text-muted)":"var(--border)"}}/>
+              ))}
+            </div>
+            <div style={{fontSize:17,fontWeight:600,color:"var(--text)",marginBottom:4,fontFamily:"var(--font-ui)"}}>{tpl.label}</div>
+            <div style={{fontSize:15,color:"var(--text-muted)",fontFamily:"var(--font-ui)"}}>{tpl.desc}</div>
           </button>
         ))}
       </div>
@@ -1843,22 +1836,22 @@ function MapOverlay({layers,basemap,basemapOpen,setBasemapOpen,setBasemap,
       <div style={{position:"absolute",left:12,top:12,zIndex:500,display:"flex",gap:7}}>
         <div style={{position:"relative"}}>
           <Btn onClick={()=>setBasemapOpen(p=>!p)} active={basemapOpen}>
-            <Icon name="map" size={13} color={basemapOpen?"#fff":"var(--accent)"}/> {basemap}
-            <Icon name="chevD" size={11} color={basemapOpen?"#fff":"var(--text-muted)"}/>
+            <Icon name="map" size={13} color={basemapOpen?"var(--accent)":"var(--text-muted)"}/> {basemap}
+            <Icon name="chevD" size={11} color={basemapOpen?"var(--accent)":"var(--text-muted)"}/>
           </Btn>
           {basemapOpen&&(
             <div style={{position:"absolute",top:42,left:0,background:"var(--panel)",
-              border:"1.5px solid var(--border)",borderRadius:12,overflow:"hidden",
-              boxShadow:"0 12px 40px var(--shadow)",zIndex:600,minWidth:140}}>
+              border:"1px solid var(--border)",borderRadius:4,overflow:"hidden",
+              boxShadow:"0 8px 28px var(--shadow)",zIndex:600,minWidth:140}}>
               {Object.keys(BASEMAPS).map(name=>(
                 <button key={name} onClick={()=>{setBasemap(name);setBasemapOpen(false);}}
                   style={{display:"flex",alignItems:"center",gap:8,width:"100%",
                     padding:"10px 16px",textAlign:"left",
                     background:basemap===name?"var(--accent-soft)":"transparent",
                     color:basemap===name?"var(--accent)":"var(--text)",
-                    fontSize:12,fontWeight:basemap===name?700:400,
+                    fontSize:15,fontWeight:basemap===name?600:500,
                     border:"none",borderBottom:"1px solid var(--border)",
-                    cursor:"pointer",fontFamily:"Inter,DM Sans,sans-serif"}}>
+                    cursor:"pointer",fontFamily:"var(--font-ui)"}}>
                   {basemap===name&&<Icon name="check" size={12} color="var(--accent)"/>}{name}
                 </button>
               ))}
@@ -1867,16 +1860,15 @@ function MapOverlay({layers,basemap,basemapOpen,setBasemapOpen,setBasemap,
         </div>
         {[{mode:"distance",label:"Distance",icon:"ruler"},{mode:"area",label:"Area",icon:"area"}].map(m=>(
           <Btn key={m.mode} onClick={()=>setMeasureMode(p=>p===m.mode?null:m.mode)} active={measureMode===m.mode}>
-            <Icon name={m.icon} size={13} color={measureMode===m.mode?"#fff":"var(--text-muted)"}/>{m.label}
+            <Icon name={m.icon} size={13} color={measureMode===m.mode?"var(--accent)":"var(--text-muted)"}/>{m.label}
           </Btn>
         ))}
       </div>
       {measureResult&&(
         <div style={{position:"absolute",left:"50%",top:60,transform:"translateX(-50%)",zIndex:500,
-          background:"var(--panel)",border:"1.5px solid var(--accent)",borderRadius:10,
-          padding:"10px 20px",fontSize:14,fontWeight:700,color:"var(--accent)",
-          boxShadow:"0 6px 24px var(--shadow)",display:"flex",alignItems:"center",gap:12}}>
-          📐 {measureResult}
+          background:"var(--bg)",border:"1px solid var(--border)",borderRadius:4,
+          padding:"4px 6px 4px 16px",fontSize:17,fontWeight:500,display:"flex",alignItems:"center",gap:12}}>
+          <span style={{fontFamily:"var(--font-mono)"}}>{measureResult}</span>
           <button onClick={()=>{setMeasureResult("");setMeasureMode(null);}}
             style={{background:"none",border:"none",cursor:"pointer",color:"var(--text-muted)"}}>
             <Icon name="x" size={14}/>
@@ -1885,22 +1877,19 @@ function MapOverlay({layers,basemap,basemapOpen,setBasemapOpen,setBasemap,
       )}
       {measureMode&&!measureResult&&(
         <div style={{position:"absolute",left:"50%",top:60,transform:"translateX(-50%)",zIndex:500,
-          background:"rgba(26,43,74,0.92)",border:"1px solid rgba(200,146,42,0.3)",borderRadius:10,
-          padding:"8px 18px",fontSize:12,color:"rgba(255,255,255,0.85)",fontWeight:500}}>
+          background:"var(--bg)",border:"1px solid var(--border)",borderRadius:4,
+          padding:"8px 18px",fontSize:15,color:"var(--text)",fontWeight:500}}>
           {measureMode==="distance"?"Click points to measure distance":"Click 3+ points to measure area"}
         </div>
       )}
       {/* Right controls */}
-      <div style={{position:"absolute",right:14,bottom:38,zIndex:500,display:"flex",flexDirection:"column",gap:7}}>
+      <div style={{position:"absolute",right:14,bottom:62,zIndex:500,display:"flex",flexDirection:"column",gap:7}}>
         {[["zIn",()=>mapRef.current?.zoomIn()],["zOut",()=>mapRef.current?.zoomOut()],
           ["home",()=>mapRef.current?.setView(RWANDA.center,RWANDA.zoom)]].map(([ic,fn])=>(
-          <button key={ic} onClick={fn}
-            style={{width:38,height:38,borderRadius:10,background:"var(--panel)",
-              border:"1.5px solid var(--border)",cursor:"pointer",display:"flex",
-              alignItems:"center",justifyContent:"center",color:"var(--text-muted)",
-              boxShadow:"0 2px 8px var(--shadow)",transition:"all 0.12s"}}
-            onMouseEnter={e=>{e.currentTarget.style.borderColor="var(--accent)";e.currentTarget.style.color="var(--accent)";}}
-            onMouseLeave={e=>{e.currentTarget.style.borderColor="var(--border)";e.currentTarget.style.color="var(--text-muted)";}}>
+          <button key={ic} onClick={fn} title={{zIn:"Zoom in",zOut:"Zoom out",home:"Show the whole region"}[ic]} className="geohub-icon-btn geohub-map-btn"
+            style={{width:40,height:40,borderRadius:4,background:"var(--panel)",
+              border:"1px solid var(--border)",cursor:"pointer",display:"flex",
+              alignItems:"center",justifyContent:"center",color:"var(--text-muted)",transition:"all 0.12s"}}>
             <Icon name={ic} size={16}/>
           </button>
         ))}
@@ -1908,27 +1897,21 @@ function MapOverlay({layers,basemap,basemapOpen,setBasemapOpen,setBasemap,
         <GeocoderSearch mapRef={mapRef}/>
       </div>
       {/* Status bar */}
-      <div style={{position:"absolute",bottom:0,left:0,right:0,height:24,
-        background:isDark?"rgba(15,25,35,0.92)":"rgba(255,255,255,0.92)",
+      <div style={{position:"absolute",bottom:0,left:0,right:0,height:30,
+        background:"var(--bg)",
         borderTop:"1px solid var(--border)",display:"flex",alignItems:"center",
         justifyContent:"flex-end",padding:"0 12px",zIndex:499}}>
-        <span style={{fontSize:10,color:"var(--text-muted)",opacity:0.8}}>
+        <span style={{fontSize:15,color:"var(--text-muted)"}}>
           {["Satellite","Hybrid"].includes(basemap)?"© Google":"© OpenStreetMap contributors"}
         </span>
       </div>
       {!layers.length&&(
         <div style={{position:"absolute",inset:0,display:"flex",alignItems:"center",
           justifyContent:"center",pointerEvents:"none",zIndex:400}}>
-          <div style={{background:isDark?"rgba(15,25,35,0.93)":"rgba(255,255,255,0.96)",
-            border:"1.5px solid var(--border)",borderRadius:18,padding:"32px 48px",textAlign:"center",
-            boxShadow:"0 24px 64px var(--shadow)"}}>
-            <svg width="48" height="48" viewBox="0 0 36 36" style={{margin:"0 auto"}}>
-              <polygon points="18,3 33,30 3,30" fill="var(--navy)" stroke="var(--accent)" strokeWidth="1.5"/>
-              <polygon points="18,10 26,25 10,25" fill="var(--accent)" opacity="0.85"/>
-            </svg>
-            <div style={{marginTop:16,fontSize:16,fontWeight:800,color:"var(--text)"}}>No data loaded</div>
-            <div style={{marginTop:8,fontSize:12,color:"var(--text-muted)",lineHeight:1.8}}>
-              Upload shapefile, GeoJSON or CSV<br/>using <strong>Add Data</strong> above
+          <div style={{background:"var(--bg)",border:"1px solid var(--border)",borderRadius:4,padding:"24px 28px",maxWidth:380}}>
+            <div style={{fontSize:22,fontWeight:600,fontFamily:"var(--font-text)"}}>No layers yet</div>
+            <div style={{marginTop:6,fontSize:17,color:"var(--text-muted)"}}>
+              Add a shapefile, GeoJSON, CSV or KML file.
             </div>
           </div>
         </div>
@@ -2036,7 +2019,7 @@ function LayoutView({layoutKey,slots,onSlotChange,layers,visibleFeatsByLayer,map
         border:"1px solid var(--border)",borderRadius:4,display:"flex",flexDirection:"column"}}>
         <SlotHeader slotKey={slotKey} slotCfg={slotCfg} onSlotChange={onSlotChange} layers={layers}/>
         <LegendWidget layers={layers} visibleFeatsByLayer={visibleFeatsByLayer}
-          config={slotCfg} onConfigChange={p=>onSlotChange(slotKey,{...slotCfg,...p})}/>
+          customColorMap={mapProps.customColorMap} config={slotCfg} onConfigChange={p=>onSlotChange(slotKey,{...slotCfg,...p})}/>
       </div>
     );
     // chart (default)
@@ -2046,7 +2029,7 @@ function LayoutView({layoutKey,slots,onSlotChange,layers,visibleFeatsByLayer,map
         <SlotHeader slotKey={slotKey} slotCfg={slotCfg} onSlotChange={onSlotChange} layers={layers}/>
         <div style={{flex:1,minHeight:0,overflow:"hidden"}}>
           <ChartWidget layers={layers} visibleFeatsByLayer={visibleFeatsByLayer}
-            config={slotCfg} onConfigChange={p=>onSlotChange(slotKey,{...slotCfg,...p})}
+            customColorMap={mapProps.customColorMap} config={slotCfg} onConfigChange={p=>onSlotChange(slotKey,{...slotCfg,...p})}
             isDark={isDark} compact={true} applyFilters={applyFilters}/>
         </div>
       </div>
@@ -2059,7 +2042,7 @@ function LayoutView({layoutKey,slots,onSlotChange,layers,visibleFeatsByLayer,map
       gridTemplateAreas:tpl.areas,
       gridTemplateColumns:tpl.cols,
       gridTemplateRows:tpl.rows,
-      width:"100%",height:"100%",gap:4,padding:4,
+      width:"100%",height:"100%",gap:8,padding:8,
       background:"var(--bg)",overflow:"hidden",
     }}>
       {Object.keys(areas).map(slotKey=>renderSlot(slotKey))}
@@ -2073,32 +2056,31 @@ function SlotHeader({slotKey,slotCfg,onSlotChange,layers}){
     <div style={{padding:"6px 10px",borderBottom:"1px solid var(--border)",flexShrink:0,
       display:"flex",alignItems:"center",justifyContent:"space-between",
       background:"var(--panel2)"}}>
-      <span style={{fontSize:10,fontWeight:700,color:"var(--text-muted)",
-        letterSpacing:"0.06em",fontFamily:"Inter,DM Sans,sans-serif",textTransform:"uppercase"}}>
+      <span style={{fontSize:15,fontWeight:600,color:"var(--text-muted)",fontFamily:"var(--font-ui)"}}>
         {slotCfg.type==="map"?"Map":slotCfg.type==="legend"?"Legend":`Chart`}
       </span>
       <div style={{position:"relative"}}>
         <button onClick={()=>setOpen(p=>!p)}
           style={{background:"none",border:"none",cursor:"pointer",color:"var(--text-muted)",padding:"2px 6px",
-            borderRadius:5,display:"flex",alignItems:"center",gap:4,fontSize:10,fontFamily:"inherit"}}>
+            borderRadius:4,display:"flex",alignItems:"center",gap:4,fontSize:15,fontFamily:"inherit"}}>
           <Icon name="edit2" size={11}/>
         </button>
         {open&&(
           <div style={{position:"absolute",top:24,right:0,background:"var(--panel)",
-            border:"1.5px solid var(--border)",borderRadius:10,overflow:"hidden",
-            boxShadow:"0 8px 32px var(--shadow)",zIndex:600,minWidth:150}}
+            border:"1px solid var(--border)",borderRadius:4,overflow:"hidden",
+            boxShadow:"0 8px 28px var(--shadow)",zIndex:600,minWidth:150}}
             onClick={e=>e.stopPropagation()}>
             <div style={{padding:"8px 12px",borderBottom:"1px solid var(--border)",
-              fontSize:10,fontWeight:700,color:"var(--text-muted)",letterSpacing:"0.06em",
-              fontFamily:"Inter,DM Sans,sans-serif"}}>WIDGET TYPE</div>
+              fontSize:15,fontWeight:600,color:"var(--text-muted)",
+              fontFamily:"var(--font-ui)"}}>Show here</div>
             {["chart","legend","map"].map(t=>(
               <button key={t} onClick={()=>{onSlotChange(slotKey,{...slotCfg,type:t});setOpen(false);}}
                 style={{display:"flex",alignItems:"center",gap:8,width:"100%",padding:"9px 14px",
                   background:slotCfg.type===t?"var(--accent-soft)":"transparent",
                   color:slotCfg.type===t?"var(--accent)":"var(--text)",
-                  fontSize:12,fontWeight:slotCfg.type===t?700:400,
+                  fontSize:15,fontWeight:slotCfg.type===t?600:500,
                   border:"none",borderBottom:"1px solid var(--border)",cursor:"pointer",
-                  fontFamily:"Inter,DM Sans,sans-serif",textTransform:"capitalize"}}>
+                  fontFamily:"var(--font-ui)",textTransform:"capitalize"}}>
                 {slotCfg.type===t&&<Icon name="check" size={12} color="var(--accent)"/>}{t}
               </button>
             ))}
@@ -2154,65 +2136,65 @@ function TileLayerModal({onAdd,onClose,layerCount}){
     onClose();
   };
 
-  const inp=extra=>({background:"var(--panel2)",border:"1.5px solid var(--border)",
-    borderRadius:8,padding:"8px 12px",fontSize:12,color:"var(--text)",
-    fontFamily:"Inter,DM Sans,sans-serif",outline:"none",width:"100%",...extra});
+  const inp=extra=>({background:"var(--panel2)",border:"1px solid var(--border)",
+    borderRadius:4,padding:"8px 12px",fontSize:15,color:"var(--text)",
+    fontFamily:"var(--font-ui)",outline:"none",width:"100%",...extra});
 
   return(
-    <Modal title="Add Tile Layer" subtitle="XYZ, TMS, or WMS tile service" onClose={onClose} width={480}>
+    <Modal title="Add a tile layer" subtitle="From an XYZ, TMS or WMS address" onClose={onClose} width={480}>
       <div style={{padding:"14px 18px",display:"flex",flexDirection:"column",gap:12}}>
         {/* Presets */}
         <div>
-          <label style={{fontSize:11,fontWeight:600,color:"var(--text-muted)",display:"block",marginBottom:5,fontFamily:"Inter,DM Sans,sans-serif"}}>QUICK PRESET</label>
+          <label style={{fontSize:15,fontWeight:600,color:"var(--text-muted)",display:"block",marginBottom:5,fontFamily:"var(--font-ui)"}}>Ready-made source</label>
           <select value={preset} onChange={e=>pickPreset(e.target.value)} style={inp()}>
             {PRESETS.map(p=><option key={p.label} value={p.label}>{p.label}</option>)}
           </select>
         </div>
         {/* Name */}
         <div>
-          <label style={{fontSize:11,fontWeight:600,color:"var(--text-muted)",display:"block",marginBottom:5,fontFamily:"Inter,DM Sans,sans-serif"}}>LAYER NAME</label>
+          <label style={{fontSize:15,fontWeight:600,color:"var(--text-muted)",display:"block",marginBottom:5,fontFamily:"var(--font-ui)"}}>Layer name</label>
           <input value={name} onChange={e=>setName(e.target.value)} placeholder="My tile layer" style={inp()}/>
         </div>
         {/* URL */}
         <div>
-          <label style={{fontSize:11,fontWeight:600,color:"var(--text-muted)",display:"block",marginBottom:5,fontFamily:"Inter,DM Sans,sans-serif"}}>TILE URL TEMPLATE <span style={{color:"var(--accent)"}}>*</span></label>
+          <label style={{fontSize:15,fontWeight:600,color:"var(--text-muted)",display:"block",marginBottom:5,fontFamily:"var(--font-ui)"}}>Tile address <span style={{color:"var(--accent)"}}>*</span></label>
           <input value={url} onChange={e=>setUrl(e.target.value)}
             placeholder="https://example.com/tiles/{z}/{x}/{y}.png"
-            style={inp({fontFamily:"monospace",fontSize:11,borderColor:url&&!valid?"var(--danger)":"var(--border)"})}/>
-          {url&&!valid&&<div style={{fontSize:11,color:"var(--danger)",marginTop:4,fontFamily:"Inter,DM Sans,sans-serif"}}>URL must contain {"{z}"}, {"{x}"}, {"{y}"} placeholders</div>}
-          <div style={{fontSize:10,color:"var(--text-muted)",marginTop:4,fontFamily:"Inter,DM Sans,sans-serif"}}>For WMS: use GetMap URL with BBOX=&#123;bbox-epsg-3857&#125;</div>
+            style={inp({fontFamily:"var(--font-mono)",fontSize:13,borderColor:url&&!valid?"var(--danger)":"var(--border)"})}/>
+          {url&&!valid&&<div style={{fontSize:15,color:"var(--danger)",marginTop:4,fontFamily:"var(--font-ui)"}}>URL must contain {"{z}"}, {"{x}"}, {"{y}"} placeholders</div>}
+          <div style={{fontSize:15,color:"var(--text-muted)",marginTop:4,fontFamily:"var(--font-ui)"}}>For WMS: use GetMap URL with BBOX=&#123;bbox-epsg-3857&#125;</div>
         </div>
         {/* TMS toggle + opacity */}
         <div style={{display:"flex",gap:12,alignItems:"flex-start"}}>
           <div style={{flex:1}}>
-            <label style={{fontSize:11,fontWeight:600,color:"var(--text-muted)",display:"block",marginBottom:5,fontFamily:"Inter,DM Sans,sans-serif"}}>OPACITY</label>
+            <label style={{fontSize:15,fontWeight:600,color:"var(--text-muted)",display:"block",marginBottom:5,fontFamily:"var(--font-ui)"}}>Opacity</label>
             <div style={{display:"flex",alignItems:"center",gap:8}}>
               <input type="range" min="0" max="1" step="0.05" value={opacity} onChange={e=>setOpacity(+e.target.value)} style={{flex:1}}/>
-              <span style={{fontSize:12,fontWeight:700,color:"var(--accent)",minWidth:32,fontFamily:"monospace"}}>{Math.round(opacity*100)}%</span>
+              <span style={{fontSize:13,fontWeight:600,color:"var(--accent)",minWidth:32,fontFamily:"var(--font-mono)"}}>{Math.round(opacity*100)}%</span>
             </div>
           </div>
           <div>
-            <label style={{fontSize:11,fontWeight:600,color:"var(--text-muted)",display:"block",marginBottom:5,fontFamily:"Inter,DM Sans,sans-serif"}}>TMS</label>
+            <label style={{fontSize:15,fontWeight:600,color:"var(--text-muted)",display:"block",marginBottom:5,fontFamily:"var(--font-ui)"}}>TMS</label>
             <button onClick={()=>setTms(p=>!p)}
-              style={{padding:"7px 14px",borderRadius:8,fontSize:11,fontWeight:700,border:"1.5px solid var(--border)",
-                cursor:"pointer",fontFamily:"Inter,DM Sans,sans-serif",
-                background:tms?"var(--accent)":"var(--panel2)",color:tms?"#fff":"var(--text-muted)"}}>
-              {tms?"TMS ON":"TMS OFF"}
+              style={{padding:"7px 14px",borderRadius:4,fontSize:15,fontWeight:600,border:"1px solid var(--border)",
+                cursor:"pointer",fontFamily:"var(--font-ui)",
+                background:tms?"var(--accent-soft)":"var(--panel2)",color:tms?"var(--accent)":"var(--text-muted)"}}>
+              {tms?"On":"Off"}
             </button>
           </div>
         </div>
         {/* Attribution */}
         <div>
-          <label style={{fontSize:11,fontWeight:600,color:"var(--text-muted)",display:"block",marginBottom:5,fontFamily:"Inter,DM Sans,sans-serif"}}>ATTRIBUTION (optional)</label>
+          <label style={{fontSize:15,fontWeight:600,color:"var(--text-muted)",display:"block",marginBottom:5,fontFamily:"var(--font-ui)"}}>Source credit (optional)</label>
           <input value={attrib} onChange={e=>setAttrib(e.target.value)} placeholder="© My Data Source" style={inp()}/>
         </div>
       </div>
       <div style={{padding:"12px 18px",borderTop:"1px solid var(--border)",display:"flex",gap:10,justifyContent:"flex-end"}}>
-        <button onClick={onClose} style={{padding:"8px 20px",borderRadius:9,border:"1.5px solid var(--border)",background:"transparent",color:"var(--text-muted)",cursor:"pointer",fontSize:12,fontFamily:"Inter,DM Sans,sans-serif"}}>Cancel</button>
+        <button onClick={onClose} style={{padding:"8px 20px",borderRadius:4,border:"1px solid var(--border)",background:"transparent",color:"var(--text-muted)",cursor:"pointer",fontSize:15,fontFamily:"var(--font-ui)"}}>Cancel</button>
         <button onClick={submit} disabled={!valid}
-          style={{padding:"8px 24px",borderRadius:9,border:"none",background:valid?"var(--accent)":"var(--border)",
-            color:valid?"#fff":"var(--text-muted)",cursor:valid?"pointer":"not-allowed",fontSize:12,fontWeight:700,fontFamily:"Inter,DM Sans,sans-serif"}}>
-          Add Layer
+          style={{padding:"8px 24px",borderRadius:4,border:"none",background:valid?"var(--accent)":"var(--border)",
+            color:valid?"var(--accent)":"var(--text-muted)",cursor:valid?"pointer":"not-allowed",fontSize:15,fontWeight:600,fontFamily:"var(--font-ui)"}}>
+          Add layer
         </button>
       </div>
     </Modal>
@@ -2238,9 +2220,9 @@ function AnalysisModal({layers,onAddLayer,onClose}){
   const fields=useMemo(()=>Object.keys(srcLayer?.geojson?.features?.[0]?.properties||{}),[srcLayer]);
 
   const TOOLS=[
-    {id:"buffer",  label:"Buffer",    icon:"⬡", desc:"Expand features outward by a distance"},
-    {id:"centroid",label:"Centroid",  icon:"⊙", desc:"Convert polygons/lines to centre points"},
-    {id:"dissolve",label:"Dissolve",  icon:"⬟", desc:"Merge features sharing the same field value"},
+    {id:"buffer",  label:"Buffer",    icon:"⬡", desc:"Draw an area around each feature."},
+    {id:"centroid",label:"Centroid",  icon:"⊙", desc:"Turn polygons or lines into centre points."},
+    {id:"dissolve",label:"Dissolve",  icon:"⬟", desc:"Merge features with the same value in a field."},
   ];
 
   const run=async()=>{
@@ -2290,40 +2272,40 @@ function AnalysisModal({layers,onAddLayer,onClose}){
     finally{setRunning(false);}
   };
 
-  const inp=extra=>({background:"var(--panel2)",border:"1.5px solid var(--border)",
-    borderRadius:8,padding:"7px 11px",fontSize:12,color:"var(--text)",
-    fontFamily:"Inter,DM Sans,sans-serif",outline:"none",...extra});
+  const inp=extra=>({background:"var(--panel2)",border:"1px solid var(--border)",
+    borderRadius:4,padding:"7px 11px",fontSize:15,color:"var(--text)",
+    fontFamily:"var(--font-ui)",outline:"none",...extra});
   const Lbl=({children})=>(
-    <div style={{fontSize:11,fontWeight:600,color:"var(--text-muted)",
-      marginBottom:5,fontFamily:"Inter,DM Sans,sans-serif",letterSpacing:"0.06em"}}>{children}</div>
+    <div style={{fontSize:15,fontWeight:600,color:"var(--text-muted)",
+      marginBottom:5,fontFamily:"var(--font-ui)"}}>{children}</div>
   );
 
   return(
-    <Modal title="Analysis Tools" subtitle="Create new layers from spatial operations" onClose={onClose} width={460}>
+    <Modal title="Analysis" subtitle="Make a new layer from an existing one" onClose={onClose} width={460}>
       {/* Tool tabs */}
-      <div style={{display:"flex",borderBottom:"1.5px solid var(--border)",padding:"0 18px",gap:4,overflowX:"auto"}}>
+      <div style={{display:"flex",borderBottom:"1px solid var(--border)",padding:"0 18px",gap:4,overflowX:"auto"}}>
         {TOOLS.map(t=>(
           <button key={t.id} onClick={()=>{setTool(t.id);setError("");}}
             style={{padding:"10px 14px",border:"none",background:"none",cursor:"pointer",
-              fontFamily:"Inter,DM Sans,sans-serif",fontSize:12,fontWeight:tool===t.id?700:400,
+              fontFamily:"var(--font-ui)",fontSize:15,fontWeight:tool===t.id?600:500,
               color:tool===t.id?"var(--accent)":"var(--text-muted)",
               borderBottom:tool===t.id?"2.5px solid var(--accent)":"2.5px solid transparent",
               whiteSpace:"nowrap",display:"flex",alignItems:"center",gap:5}}>
-            <span>{t.icon}</span>{t.label}
+            {t.label}
           </button>
         ))}
       </div>
       <div style={{padding:"14px 18px",flex:1,overflowY:"auto"}}>
         {/* Tool description */}
-        <div style={{fontSize:12,color:"var(--text-muted)",marginBottom:14,padding:"8px 12px",
-          background:"var(--panel2)",borderRadius:8,fontFamily:"Inter,DM Sans,sans-serif",
-          borderLeft:"3px solid var(--accent)"}}>
+        <div style={{fontSize:15,color:"var(--text-muted)",marginBottom:14,padding:"8px 12px",
+          background:"var(--panel2)",borderRadius:4,fontFamily:"var(--font-ui)",
+          }}>
           {TOOLS.find(t=>t.id===tool)?.desc}
         </div>
 
         {/* Source layer */}
         <div style={{marginBottom:12}}>
-          <Lbl>INPUT LAYER</Lbl>
+          <Lbl>Input layer</Lbl>
           <select value={srcId} onChange={e=>setSrcId(e.target.value)} style={inp({width:"100%"})}>
             {layers.filter(l=>l.type!=="tile").map(l=>(
               <option key={l.id} value={String(l.id)}>{l.name} ({l.geomType})</option>
@@ -2336,23 +2318,23 @@ function AnalysisModal({layers,onAddLayer,onClose}){
           <>
             <div style={{display:"flex",gap:10,marginBottom:12}}>
               <div style={{flex:2}}>
-                <Lbl>DISTANCE</Lbl>
+                <Lbl>Distance</Lbl>
                 <input type="number" value={bufDist} min="0" onChange={e=>setBufDist(+e.target.value)} style={inp({width:"100%"})}/>
               </div>
               <div style={{flex:1}}>
-                <Lbl>UNIT</Lbl>
+                <Lbl>Unit</Lbl>
                 <select value={bufUnit} onChange={e=>setBufUnit(e.target.value)} style={inp({width:"100%"})}>
-                  <option value="meters">Meters</option>
-                  <option value="km">Kilometers</option>
+                  <option value="meters">Metres</option>
+                  <option value="km">Kilometres</option>
                   <option value="miles">Miles</option>
                 </select>
               </div>
             </div>
             <div style={{marginBottom:12}}>
-              <Lbl>SMOOTHNESS (steps: {bufSteps})</Lbl>
+              <Lbl>Smoothness: {bufSteps} steps</Lbl>
               <input type="range" min="8" max="128" step="8" value={bufSteps}
                 onChange={e=>setBufSteps(+e.target.value)} style={{width:"100%"}}/>
-              <div style={{display:"flex",justifyContent:"space-between",fontSize:10,color:"var(--text-muted)",marginTop:2,fontFamily:"monospace"}}>
+              <div style={{display:"flex",justifyContent:"space-between",fontSize:13,color:"var(--text-muted)",marginTop:2,fontFamily:"var(--font-mono)"}}>
                 <span>8 (fast)</span><span>64 (smooth)</span><span>128 (precise)</span>
               </div>
             </div>
@@ -2360,50 +2342,50 @@ function AnalysisModal({layers,onAddLayer,onClose}){
         )}
         {tool==="dissolve"&&(
           <div style={{marginBottom:12}}>
-            <Lbl>DISSOLVE BY FIELD</Lbl>
+            <Lbl>Merge by field</Lbl>
             <select value={dissolveField} onChange={e=>setDissolveField(e.target.value)} style={inp({width:"100%"})}>
-              <option value="">— select field —</option>
+              <option value="">Choose a field</option>
               {fields.map(f=><option key={f} value={f}>{f}</option>)}
             </select>
-            <div style={{fontSize:11,color:"var(--text-muted)",marginTop:4,fontFamily:"Inter,DM Sans,sans-serif"}}>
+            <div style={{fontSize:15,color:"var(--text-muted)",marginTop:4,fontFamily:"var(--font-ui)"}}>
               Features sharing the same value in this field will be merged.
             </div>
           </div>
         )}
         {tool==="centroid"&&(
-          <div style={{padding:"8px 12px",background:"var(--accent-soft)",borderRadius:8,
-            fontSize:12,color:"var(--accent)",fontFamily:"Inter,DM Sans,sans-serif",marginBottom:12}}>
+          <div style={{padding:"8px 12px",background:"var(--panel2)",borderRadius:4,
+            fontSize:15,color:"var(--text)",fontFamily:"var(--font-ui)",marginBottom:12}}>
             Creates a point at the geometric centre of each feature. All original attributes are preserved.
           </div>
         )}
 
         {/* Output name */}
         <div style={{marginBottom:12}}>
-          <Lbl>OUTPUT LAYER NAME</Lbl>
+          <Lbl>New layer name</Lbl>
           <input value={outName} onChange={e=>setOutName(e.target.value)}
             placeholder={`${srcLayer?.name||"layer"}_${tool}`}
             style={inp({width:"100%"})}/>
         </div>
 
         {error&&(
-          <div style={{padding:"8px 12px",background:"rgba(224,82,82,0.1)",border:"1px solid var(--danger)",
-            borderRadius:8,fontSize:12,color:"var(--danger)",fontFamily:"Inter,DM Sans,sans-serif",marginBottom:8}}>
-            ⚠ {error}
+          <div style={{padding:"8px 12px",border:"1px solid var(--danger)",
+            borderRadius:4,fontSize:15,color:"var(--danger)",fontFamily:"var(--font-ui)",marginBottom:8}}>
+            {error}
           </div>
         )}
       </div>
       <div style={{padding:"12px 18px",borderTop:"1px solid var(--border)",display:"flex",gap:10,justifyContent:"space-between",alignItems:"center"}}>
-        <span style={{fontSize:11,color:"var(--text-muted)",fontFamily:"Inter,DM Sans,sans-serif"}}>
+        <span style={{fontSize:15,color:"var(--text-muted)",fontFamily:"var(--font-ui)"}}>
           Result added as a new layer
         </span>
         <div style={{display:"flex",gap:10}}>
-          <button onClick={onClose} style={{padding:"8px 20px",borderRadius:9,border:"1.5px solid var(--border)",background:"transparent",color:"var(--text-muted)",cursor:"pointer",fontSize:12,fontFamily:"Inter,DM Sans,sans-serif"}}>Cancel</button>
+          <button onClick={onClose} style={{padding:"8px 20px",borderRadius:4,border:"1px solid var(--border)",background:"transparent",color:"var(--text-muted)",cursor:"pointer",fontSize:15,fontFamily:"var(--font-ui)"}}>Cancel</button>
           <button onClick={run} disabled={running||!srcLayer}
-            style={{padding:"8px 24px",borderRadius:9,border:"none",display:"flex",alignItems:"center",gap:7,
+            style={{padding:"8px 24px",borderRadius:4,border:"none",display:"flex",alignItems:"center",gap:7,
               background:(running||!srcLayer)?"var(--border)":"var(--accent)",
-              color:(running||!srcLayer)?"var(--text-muted)":"#fff",
-              cursor:(running||!srcLayer)?"not-allowed":"pointer",fontSize:12,fontWeight:700,fontFamily:"Inter,DM Sans,sans-serif"}}>
-            {running&&<div style={{width:13,height:13,border:"2px solid rgba(255,255,255,0.4)",borderTopColor:"#fff",borderRadius:"50%",animation:"spin 0.8s linear infinite"}}/>}
+              color:(running||!srcLayer)?"var(--text-muted)":"var(--on-accent)",
+              cursor:(running||!srcLayer)?"not-allowed":"pointer",fontSize:15,fontWeight:600,fontFamily:"var(--font-ui)"}}>
+            {running&&<div style={{width:13,height:13,border:"2px solid rgba(255,255,255,0.4)",borderTopColor:"var(--on-accent)",borderRadius:"50%",animation:"spin 0.8s linear infinite"}}/>}
             {running?"Running…":"Run "+TOOLS.find(t=>t.id===tool)?.label}
           </button>
         </div>
@@ -2445,158 +2427,100 @@ function ProjectsPage({onOpen,theme,onThemeToggle}){
     await dbDelete(id);setProjects(p=>p.filter(x=>x.id!==id));
   };
 
-  const fmt=ts=>new Date(ts).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"});
+  const fmt=ts=>new Date(ts).toLocaleDateString("en-GB",{month:"short",day:"numeric",year:"numeric"});
+
+  const tilt=e=>{
+    if(reducedMotion()) return;
+    const b=e.currentTarget.getBoundingClientRect(),st=e.currentTarget.style;
+    st.setProperty("--rx",((e.clientX-b.left)/b.width-.5)*14+"deg");
+    st.setProperty("--ry",(.5-(e.clientY-b.top)/b.height)*10+"deg");
+  };
+  // Contour lines follow the pointer around the project cards
+  const contour=e=>{
+    if(e.pointerType==="touch") return;
+    const el=e.currentTarget.querySelector(".contours"),b=e.currentTarget.getBoundingClientRect();
+    el.style.setProperty("--mx",e.clientX-b.left+"px");el.style.setProperty("--my",e.clientY-b.top+"px");
+    el.classList.toggle("on",!!e.target.closest(".geohub-project-card"));
+  };
 
   return(
-    <div style={{minHeight:"100vh",background:"var(--bg)",fontFamily:"Inter,DM Sans,sans-serif",color:"var(--text)"}}>
-      <nav className="geohub-landing-nav" style={{height:60,background:"var(--panel)",borderBottom:"1.5px solid var(--border)",
-        display:"flex",alignItems:"center",justifyContent:"space-between",
-        padding:"0 32px",position:"sticky",top:0,zIndex:50,
-        boxShadow:"0 2px 12px var(--shadow)"}}>
-        <div style={{display:"flex",alignItems:"center",gap:14}}>
-          <svg width="36" height="36" viewBox="0 0 36 36">
-            <polygon points="18,3 33,30 3,30" fill="var(--navy)" stroke="var(--accent)" strokeWidth="1.5"/>
-            <polygon points="18,10 26,25 10,25" fill="var(--accent)" opacity="0.85"/>
-          </svg>
+    <div className="home">
+      <header className="home-nav">
+        <div className="home-in">
+          <div className="home-brand">
+            <svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="var(--accent)" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+              <path d="M13 3 24 9 13 15 2 9Z" fill="var(--accent)"/><path d="M2 13.500 13 19.500 24 13.500M2 18 13 24 24 18"/>
+            </svg>
+            GeoHub <small>Trinity Metals</small>
+          </div>
+          <button onClick={onThemeToggle} className="geohub-icon-btn" style={{borderColor:"var(--border)",borderRadius:"50%"}}
+            title={isDark?"Use the light theme":"Use the dark theme"} aria-label={isDark?"Use the light theme":"Use the dark theme"}>
+            <Icon name={isDark?"sun":"moon"} size={17}/>
+          </button>
+        </div>
+      </header>
+
+      <main>
+        <section className="home-in home-intro" onPointerMove={tilt}>
           <div>
-            <div style={{fontSize:16,fontWeight:800,letterSpacing:"-0.01em",color:"var(--text)",lineHeight:1}}>
-              GeoHub <span style={{color:"var(--accent)"}}>Platform</span>
-            </div>
-            <div style={{fontSize:10,color:"var(--text-muted)",letterSpacing:"0.06em",marginTop:1}}>
-              TRINITY METALS · SPATIAL INTELLIGENCE
-            </div>
+            <h1>Maps and data for Rutongo, Nyakabingo and Musha</h1>
+            <p className="home-lead">For Trinity Metals teams and decision-makers. Add your data to a project, see it on the map, check the figures and compare areas.</p>
           </div>
-        </div>
-        <button onClick={onThemeToggle}
-          style={{width:36,height:36,borderRadius:10,background:"var(--panel2)",
-            border:"1.5px solid var(--border)",cursor:"pointer",display:"flex",
-            alignItems:"center",justifyContent:"center",color:"var(--text-muted)"}}>
-          <Icon name={isDark?"sun":"moon"} size={16}/>
-        </button>
-      </nav>
+          <LayerStack/>
+        </section>
 
-      <div className="geohub-landing-hero" style={{background:isDark?"var(--panel)":"var(--navy)",
-        padding:"48px 32px 36px",borderBottom:"1.5px solid var(--border)"}}>
-        <div style={{maxWidth:900,margin:"0 auto"}}>
-          <div style={{fontSize:11,fontWeight:700,letterSpacing:"0.12em",color:"var(--accent)",marginBottom:10}}>
-            SPATIAL INTELLIGENCE PLATFORM
-          </div>
-          <h1 style={{fontSize:32,fontWeight:800,letterSpacing:"-0.02em",lineHeight:1.15,
-            marginBottom:12,color:isDark?"var(--text)":"#fff"}}>
-            Rutongo · Nyakabingo · Musha
-          </h1>
-          <p style={{fontSize:14,lineHeight:1.8,maxWidth:540,
-            color:isDark?"var(--text-muted)":"rgba(255,255,255,0.72)"}}>
-            Manage spatial data projects for all mine sites. Upload shapefiles, GeoJSON or CSV,
-            multi-layer dashboards, area analytics, and custom layout views.
-          </p>
-        </div>
-      </div>
-
-      <section className="geohub-start-strip" aria-label="Getting started">
-        <div>
-          <div className="geohub-eyebrow">HOW IT WORKS</div>
-          <div className="geohub-start-copy">Create a workspace, add field data, then style your map and save a dashboard view.</div>
-        </div>
-        <div className="geohub-start-steps" aria-label="Three steps">
-          <span><b>01</b> Create project</span><span><b>02</b> Add data</span><span><b>03</b> Build a view</span>
-        </div>
-      </section>
-
-      <div className="geohub-projects-wrap" style={{padding:"40px 32px",maxWidth:960,margin:"0 auto"}}>
-        <div style={{marginBottom:32,display:"flex",alignItems:"center",justifyContent:"space-between",gap:16,flexWrap:"wrap"}}>
-          <div style={{fontSize:11,fontWeight:700,letterSpacing:"0.1em",color:"var(--text-muted)"}}>RECENT PROJECTS</div>
-          {creating?(
-            <div style={{display:"flex",gap:10,alignItems:"center",maxWidth:520}}>
-              <input autoFocus value={newName} onChange={e=>setNewName(e.target.value)}
-                onKeyDown={e=>{if(e.key==="Enter")createProject();if(e.key==="Escape")setCreating(false);}}
-                placeholder="e.g. Rutongo Land Use 2024"
-                style={{flex:1,background:"var(--panel)",border:"1.5px solid var(--accent)",borderRadius:10,
-                  padding:"11px 16px",fontSize:14,color:"var(--text)",fontFamily:"inherit",outline:"none",
-                  boxShadow:"0 0 0 3px var(--accent-soft)"}}/>
-              <button onClick={createProject}
-                style={{height:44,padding:"0 24px",background:"var(--accent)",border:"none",
-                  borderRadius:10,cursor:"pointer",fontSize:13,fontWeight:700,color:"#fff",fontFamily:"inherit"}}>
-                CREATE
-              </button>
-              <button onClick={()=>setCreating(false)}
-                style={{height:44,width:44,background:"transparent",border:"1.5px solid var(--border)",
-                  borderRadius:10,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",
-                  color:"var(--text-muted)"}}>
-                <Icon name="x" size={16}/>
-              </button>
-            </div>
-          ):(
-            <button onClick={()=>setCreating(true)} className="geohub-primary-action"
-              style={{display:"flex",alignItems:"center",gap:8,height:44,padding:"0 24px",
-                background:"var(--accent)",border:"none",borderRadius:10,cursor:"pointer",
-                fontSize:13,fontWeight:700,color:"#fff",fontFamily:"inherit",
-                boxShadow:"0 4px 14px rgba(200,146,42,0.35)"}}>
-              <Icon name="plus" size={16} color="#fff"/> New Project
-            </button>
-          )}
-        </div>
-
-        {loading?(
-          <div style={{display:"flex",alignItems:"center",gap:12,padding:48,fontSize:14,color:"var(--text-muted)"}}>
-            <div style={{width:20,height:20,border:"2px solid var(--accent)",borderTopColor:"transparent",
-              borderRadius:"50%",animation:"spin 0.8s linear infinite"}}/>
-            Loading projects…
-          </div>
-        ):projects.length===0?(
-          <div className="geohub-empty-projects" style={{textAlign:"center",padding:"56px 32px"}}>
-            <Icon name="folder" size={52} color="var(--text-muted)"/>
-            <div style={{marginTop:18,fontSize:16,fontWeight:700}}>Your map workspace starts here</div>
-            <div style={{marginTop:8,fontSize:13,color:"var(--text-muted)",lineHeight:1.6}}>Use the <b>New Project</b> button above to create a project, upload a layer, then shape the view around your investigation.</div>
-          </div>
-        ):(
-          <div className="geohub-project-grid" style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(268px,1fr))",gap:18}}>
-            {projects.map(proj=>(
-              <div key={proj.id} onClick={()=>onOpen(proj)} className="geohub-project-card" tabIndex={0} role="button"
-                onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();onOpen(proj);}}}
-                style={{background:"var(--panel)",border:"1.5px solid var(--border)",borderRadius:14,
-                  padding:22,cursor:"pointer",transition:"all 0.18s",boxShadow:"0 2px 8px var(--shadow)"}}
-                onMouseEnter={e=>{e.currentTarget.style.borderColor="var(--accent)";e.currentTarget.style.transform="translateY(-2px)";e.currentTarget.style.boxShadow="0 10px 32px var(--shadow)";}}
-                onMouseLeave={e=>{e.currentTarget.style.borderColor="var(--border)";e.currentTarget.style.transform="none";e.currentTarget.style.boxShadow="0 2px 8px var(--shadow)";}}>
-                <div style={{width:44,height:44,borderRadius:12,background:"var(--accent-soft)",
-                  border:"1.5px solid var(--border)",display:"flex",alignItems:"center",
-                  justifyContent:"center",marginBottom:14}}>
-                  <Icon name="map" size={22} color="var(--accent)"/>
+        <section className="home-projects" onPointerMove={contour}
+          onPointerLeave={e=>e.currentTarget.querySelector(".contours").classList.remove("on")}>
+          <Contours/>
+          <div className="home-in">
+            <div className="home-sec">
+              <h2>Your projects</h2>
+              {creating?(
+                <div className="home-create">
+                  <input autoFocus aria-label="Project name" value={newName} onChange={e=>setNewName(e.target.value)}
+                    onKeyDown={e=>{if(e.key==="Enter")createProject();if(e.key==="Escape")setCreating(false);}}
+                    placeholder="e.g. Rutongo land use 2026"/>
+                  <button onClick={createProject} className="geohub-main-action">Create</button>
+                  <button onClick={()=>setCreating(false)} className="geohub-icon-btn" aria-label="Cancel"><Icon name="x" size={18}/></button>
                 </div>
-                <div style={{fontSize:15,fontWeight:700,marginBottom:5,overflow:"hidden",
-                  textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{proj.name}</div>
-                <div style={{fontSize:12,color:"var(--text-muted)",marginBottom:12}}>
-                  {proj.layers?.length||0} layer{proj.layers?.length!==1?"s":""} · {fmt(proj.updatedAt)}
-                </div>
-                {proj.layers?.length>0&&(
-                  <div style={{display:"flex",gap:5,marginBottom:12,flexWrap:"wrap",alignItems:"center"}}>
-                    {proj.layers.slice(0,8).map((l,i)=>(
-                      <div key={i} title={l.name} style={{width:9,height:9,
-                        borderRadius:l.geomType==="Polygon"?"2px":l.geomType==="Line"?"1px":"50%",
-                        background:l.color||CHART_PALETTE[i%CHART_PALETTE.length]}}/>
-                    ))}
-                    {proj.layers.length>8&&<span style={{fontSize:10,color:"var(--text-muted)"}}>+{proj.layers.length-8}</span>}
-                  </div>
-                )}
-                <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
-                  <span style={{fontSize:12,color:"var(--accent)",fontWeight:700,letterSpacing:"0.04em"}}>Open →</span>
-                  <button onClick={e=>deleteProject(proj.id,e)}
-                    style={{background:"none",border:"none",cursor:"pointer",color:"var(--text-muted)",
-                      padding:4,opacity:0.4,transition:"opacity 0.15s"}}
-                    onMouseEnter={e=>e.currentTarget.style.opacity="1"}
-                    onMouseLeave={e=>e.currentTarget.style.opacity="0.4"}>
-                    <Icon name="trash" size={14}/>
-                  </button>
-                </div>
+              ):(
+                <button onClick={()=>setCreating(true)} className="geohub-main-action">
+                  <Icon name="plus" size={17}/> New project
+                </button>
+              )}
+            </div>
+
+            {loading?(
+              <div style={{padding:"32px 0",color:"var(--text-muted)"}}>Loading projects…</div>
+            ):projects.length===0?(
+              <div className="home-empty">
+                <div style={{fontSize:20,fontWeight:600}}>No projects yet</div>
+                <p>Create a project and add your own data.</p>
               </div>
-            ))}
+            ):(
+              <div className="geohub-project-grid">
+                {projects.map(proj=>(
+                  <div key={proj.id} onClick={()=>onOpen(proj)} className="geohub-project-card" tabIndex={0} role="button" aria-label={`Open ${proj.name}`}
+                    onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key==="Enter"||e.key===" ")){e.preventDefault();onOpen(proj);}}}>
+                    <div className="card-pic"><ProjectPicture project={proj}/></div>
+                    <div className="card-row">
+                      <div style={{minWidth:0}}>
+                        <div className="card-name"><span>{proj.name}</span></div>
+                        <div className="card-meta">{proj.layers?.length||0} layer{proj.layers?.length!==1?"s":""}, updated {fmt(proj.updatedAt)}</div>
+                      </div>
+                      <button onClick={e=>deleteProject(proj.id,e)} className="geohub-icon-btn" title="Delete project" aria-label={`Delete ${proj.name}`}>
+                        <Icon name="trash" size={17}/>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
-        )}
-      </div>
-      <div style={{borderTop:"1px solid var(--border)",padding:"18px 32px",textAlign:"center",
-        fontSize:11,color:"var(--text-muted)",letterSpacing:"0.06em",fontFamily:"Inter,DM Sans,sans-serif"}}>
-        GeoHub v7 · Trinity Metals Spatial Intelligence · All data stored locally · No login required
-      </div>
+        </section>
+      </main>
+
+      <footer className="home-foot"><div className="home-in">Your projects are saved only in this browser.</div></footer>
     </div>
   );
 }
@@ -2716,6 +2640,8 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
 
   const logoInputRef=useRef(null);
   const isDark=theme==="dark";
+  const onImagery=basemap==="Satellite"||basemap==="Hybrid";
+  const [moreOpen,setMoreOpen]=useState(false);
 
   // Active layer for editor sidebar (separate from map primary layer)
   const activeLayer=useMemo(()=>layers.find(l=>String(l.id)===String(primaryLayerId))||layers[0],[layers,primaryLayerId]);
@@ -2731,36 +2657,6 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
     });
     return maps;
   },[layers,primaryField]);
-
-  /* CSS vars */
-  useEffect(()=>{Object.entries(THEMES[theme]).forEach(([k,v])=>document.documentElement.style.setProperty(k,v));},[theme]);
-
-  /* Global CSS */
-  useEffect(()=>{
-    if(document.getElementById("geohub-css")) return;
-    const el=document.createElement("style");el.id="geohub-css";
-    el.textContent=`
-      *{box-sizing:border-box;margin:0;padding:0}
-      body,html,#root{height:100%;width:100%;overflow:hidden}
-      .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:transparent!important;box-shadow:none!important}
-      .leaflet-popup-content{margin:0!important}
-      .leaflet-control-zoom{border:1.5px solid var(--border)!important;border-radius:10px!important;overflow:hidden;box-shadow:0 2px 8px var(--shadow)!important}
-      .leaflet-control-zoom a{background:var(--panel)!important;color:var(--text)!important;border-bottom:1px solid var(--border)!important;font-size:16px!important;line-height:30px!important;width:32px!important;height:32px!important}
-      .leaflet-control-zoom a:hover{background:var(--panel2)!important;color:var(--accent)!important}
-      .leaflet-bar{border:none!important}
-      .geo-div-icon,.geo-label{background:none!important;border:none!important;box-shadow:none!important}
-      .leaflet-control-scale-line{background:var(--panel)!important;color:var(--text-muted)!important;border-color:var(--border)!important;font-size:10px!important;font-family:Inter,DM Sans,sans-serif!important;padding:2px 6px!important}
-      ::-webkit-scrollbar{width:4px;height:4px}
-      ::-webkit-scrollbar-track{background:transparent}
-      ::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px}
-      ::-webkit-scrollbar-thumb:hover{background:var(--text-muted)}
-      input[type=range]{-webkit-appearance:none;width:100%;height:4px;border-radius:4px;background:var(--border);outline:none}
-      input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:var(--accent);cursor:pointer;border:2px solid var(--panel)}
-      @keyframes spin{to{transform:rotate(360deg)}}
-      select{outline:none}
-    `;
-    document.head.appendChild(el);
-  },[]);
 
   /* Auto-save */
   const saveProject=useCallback(async()=>{
@@ -2833,11 +2729,11 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
     const fn=e=>{
       pts.push(e.latlng);if(layer)layer.remove();
       if(measureMode==="distance"){
-        layer=L.polyline(pts,{color:"#ce7d35",weight:3,dashArray:"8 5"}).addTo(map);
+        layer=L.polyline(pts,{color:MAP_MARK,weight:3,dashArray:"8 5"}).addTo(map);
         if(pts.length>1){let d=0;for(let i=1;i<pts.length;i++)d+=pts[i-1].distanceTo(pts[i]);
           setMeasureResult(d>1000?`${(d/1000).toFixed(2)} km`:`${Math.round(d)} m`);}
       }else{
-        layer=L.polygon(pts,{color:"#ce7d35",weight:2,fillColor:"#ce7d35",fillOpacity:0.12}).addTo(map);
+        layer=L.polygon(pts,{color:MAP_MARK,weight:2,fillColor:MAP_MARK,fillOpacity:0.12}).addTo(map);
         if(pts.length>2){
           let a=0;const n=pts.length;
           for(let i=0;i<n;i++){const p1=pts[i],p2=pts[(i+1)%n];
@@ -2942,8 +2838,8 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
         const baseColors=layerBaseColorMaps[lid]||{};
         const mergedColors={...baseColors,...lCustomColors};
         const val=primaryField&&f.properties?.[primaryField]?String(f.properties[primaryField]):null;
-        const fillCol=(val&&mergedColors[val])||f._lcolor||"#ce7d35";
-        const outlineCol=(val&&lCustomOutlineColors[val])||fillCol;
+        const fillCol=(val&&mergedColors[val])||f._lcolor||NO_CLASS;
+        const outlineCol=(val&&lCustomOutlineColors[val])||(onImagery&&f._lgeom==="Polygon"?"#ffffff":fillCol);
         const outlineW=(val&&lCustomOutlineWidths[val])||( f._lgeom==="Line"?2.5:1.5);
         const hollow=val&&lCustomHollow[val];
         const opacity=hollow?0:(val?(lCustomOpacity[val]??0.85):0.85);
@@ -2964,7 +2860,7 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
         const baseColors=layerBaseColorMaps[lid]||{};
         const mergedColors={...baseColors,...lCustomColors};
         const val=primaryField&&f.properties?.[primaryField]?String(f.properties[primaryField]):null;
-        const col=(val&&mergedColors[val])||f._lcolor||"#ce7d35";
+        const col=(val&&mergedColors[val])||f._lcolor||NO_CLASS;
         const shape=(val&&lCustomShapes[val])||"circle";
         const sz=(val&&lCustomSizes[val])||16;
         if(useCanvasPoints) return L.circleMarker(latlng,{
@@ -2979,17 +2875,7 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
       },
       onEachFeature:(f,layer)=>{
         const props=f.properties||{};
-        const popup=()=>{
-          const rows=Object.entries(props).filter(([k])=>!k.startsWith("_")).slice(0,12).map(([k,v])=>
-            `<div style="display:flex;gap:10px;padding:4px 0;border-bottom:1px solid #ddd8cc">
-              <span style="color:#5a6e85;min-width:90px;font-size:11px;flex-shrink:0;font-family:Inter,sans-serif">${k}</span>
-              <span style="color:#29322d;font-size:11px;word-break:break-all;font-family:Inter,sans-serif">${String(v)}</span>
-            </div>`).join("");
-          return `<div style="background:#fff;border:1.5px solid #d8d3c8;border-radius:10px;padding:14px;min-width:220px">
-            <div style="color:#ce7d35;font-weight:700;margin-bottom:10px;font-size:12px;font-family:Inter,sans-serif;letter-spacing:.04em">FEATURE PROPERTIES</div>
-            ${rows||"<span style='color:#888;font-size:11px'>No properties</span>"}
-          </div>`;
-        };
+        const popup=()=>popupHtml(props);
         if(deferPopups) layer.on("click",()=>layer.bindPopup(popup(),{maxWidth:320,className:"geo-popup"}).openPopup());
         else layer.bindPopup(popup(),{maxWidth:320,className:"geo-popup"});
       },
@@ -3011,7 +2897,7 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
         L.marker(latlng,{
           icon:L.divIcon({
             // No iconSize constraint — div sizes to content, fixing label truncation
-            html:`<div style="display:inline-block;background:rgba(30,40,35,0.9);color:#f4f0e7;font-size:10px;line-height:1.4;padding:3px 8px;border-radius:5px;white-space:nowrap;border:1px solid rgba(206,125,53,0.48);font-family:Inter,DM Sans,sans-serif;pointer-events:none;font-weight:600">${String(lbl)}</div>`,
+            html:`<div class="geo-label-text">${esc(lbl)}</div>`,
             className:"geo-label",
             iconSize:null,   // ← KEY FIX: let the div size itself
             iconAnchor:[0,20],
@@ -3022,7 +2908,7 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
     }
   },[layers,customColorMap,customShapeMap,customOpacityMap,customSizeMap,
      customOutlineColorMap,customOutlineWidthMap,customHollowMap,
-     layerOpacity,primaryLayerId,primaryField,showLabels,labelField,visibleFeatsByLayer,layerBaseColorMaps]);
+     layerOpacity,primaryLayerId,primaryField,showLabels,labelField,visibleFeatsByLayer,layerBaseColorMaps,onImagery]);
 
   /* Large-vector pipeline: slice GeoJSON into canvas vector tiles. This keeps
      the interaction model while avoiding one Leaflet layer per parcel.
@@ -3049,11 +2935,11 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
           const layerOp=layerOpacity[layer.id]??1;
           const style=props=>{
             const value=primaryField&&props?.[primaryField]!=null?String(props[primaryField]):null;
-            const color=(value&&(customColors[value]||baseColors[value]))||layer.color||"#ce7d35";
+            const color=(value&&(customColors[value]||baseColors[value]))||layer.color||NO_CLASS;
             const hollow=value&&customHollow[value];
             return {
               fill:!hollow,fillColor:color,fillOpacity:(hollow?0:(value?(customOpacity[value]??0.82):0.82))*layerOp,
-              color:(value&&customOutlineColors[value])||color,
+              color:(value&&customOutlineColors[value])||(onImagery&&layer.geomType==="Polygon"?"#ffffff":color),
               opacity:layerOp,weight:(value&&customOutlineWidths[value])||(layer.geomType==="Line"?2.5:1.15),
               radius:4,
             };
@@ -3070,18 +2956,14 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
           }).addTo(map);
           grid.on("click",e=>{
             const props=e.layer?.properties||{};
-            const rows=Object.entries(props).filter(([k])=>!k.startsWith("_")).slice(0,12).map(([k,v])=>
-              `<div style="display:flex;gap:10px;padding:4px 0;border-bottom:1px solid #ddd8cc"><span style="color:#667269;min-width:90px;font-size:11px">${k}</span><span style="color:#29322d;font-size:11px;word-break:break-all">${String(v)}</span></div>`).join("");
-            L.popup({maxWidth:320,className:"geo-popup"}).setLatLng(e.latlng).setContent(
-              `<div style="background:#fff;border:1.5px solid #d8c9b3;border-radius:10px;padding:14px;min-width:220px"><div style="color:#ce7d35;font-weight:700;margin-bottom:10px;font-size:12px;letter-spacing:.04em">FEATURE PROPERTIES</div>${rows||"<span style='color:#888;font-size:11px'>No properties</span>"}</div>`
-            ).openOn(map);
+            L.popup({maxWidth:320,className:"geo-popup"}).setLatLng(e.latlng).setContent(popupHtml(props)).openOn(map);
           });
           vectorGridRef.current[lid]=grid;
         });
     },250); // debounce — waits for slider drags / rapid edits to settle
     return()=>clearTimeout(vgRebuildTimer.current);
   },[layers,applyFilters,layerBaseColorMaps,customColorMap,customOutlineColorMap,
-     customOutlineWidthMap,customOpacityMap,customHollowMap,layerOpacity,primaryField]);
+     customOutlineWidthMap,customOpacityMap,customHollowMap,layerOpacity,primaryField,onImagery]);
 
   /* Sync custom tile layers (type:"tile") on the map */
   useEffect(()=>{
@@ -3148,8 +3030,8 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
       if(highlightRef.current){highlightRef.current.remove();highlightRef.current=null;}
       clearTimeout(highlightTimerRef.current);
       highlightRef.current=L.geoJSON(feature,{
-        style:{color:"#ce7d35",weight:4,fillColor:"#ce7d35",fillOpacity:0.25,dashArray:"6 4"},
-        pointToLayer:(f,latlng)=>L.circleMarker(latlng,{radius:14,color:"#ce7d35",weight:4,fillColor:"#ce7d35",fillOpacity:0.25}),
+        style:{color:MAP_MARK,weight:4,fillColor:MAP_MARK,fillOpacity:0.25,dashArray:"6 4"},
+        pointToLayer:(f,latlng)=>L.circleMarker(latlng,{radius:14,color:MAP_MARK,weight:4,fillColor:MAP_MARK,fillOpacity:0.25}),
       }).addTo(map);
       highlightTimerRef.current=setTimeout(()=>{highlightRef.current?.remove();highlightRef.current=null;},2200);
     }catch{}
@@ -3305,23 +3187,20 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
   return(
     <div id="geohub-app-root" data-maphost="true" style={{display:"flex",flexDirection:"column",height:"100vh",
       position:"relative",overflow:"hidden",
-      background:"var(--bg)",fontFamily:"Inter,DM Sans,sans-serif",color:"var(--text)"}}>
+      background:"var(--bg)",fontFamily:"var(--font-ui)",color:"var(--text)"}}>
 
       {/* TOPBAR */}
-      <header className="geohub-topbar" style={{height:54,background:"var(--panel)",borderBottom:"1.5px solid var(--border)",
-        display:"flex",alignItems:"center",padding:"0 14px",flexShrink:0,zIndex:100,gap:10,
-        boxShadow:"0 2px 10px var(--shadow)"}}>
-        <button onClick={onBack} title="Back to projects"
-          style={{width:34,height:34,borderRadius:9,background:"var(--panel2)",
-            border:"1.5px solid var(--border)",cursor:"pointer",display:"flex",
-            alignItems:"center",justifyContent:"center",color:"var(--text-muted)",flexShrink:0}}>
-          <Icon name="back" size={15}/>
+      <header className="geohub-topbar" style={{height:58,background:"var(--bg)",borderBottom:"1px solid var(--border)",position:"relative",
+        display:"flex",alignItems:"center",padding:"0 12px",flexShrink:0,zIndex:800,gap:8}}>
+        <button onClick={onBack} title="Back to projects" aria-label="Back to projects" className="geohub-icon-btn">
+          <Icon name="back" size={20}/>
         </button>
-        <div onClick={()=>logoInputRef.current?.click()} style={{cursor:"pointer",flexShrink:0}} title="Upload logo">
+        <div onClick={()=>logoInputRef.current?.click()} style={{cursor:"pointer",flexShrink:0}} title="Upload logo" role="button" tabIndex={0}
+          onKeyDown={e=>{if(e.key==="Enter")logoInputRef.current?.click();}}>
           {logoUrl
-            ?<img src={logoUrl} alt="logo" style={{height:32,maxWidth:90,objectFit:"contain",borderRadius:6}}/>
-            :<div style={{width:32,height:32,borderRadius:8,border:"1.5px dashed var(--border)",
-                display:"flex",alignItems:"center",justifyContent:"center",opacity:0.5,background:"var(--panel2)"}}>
+            ?<img src={logoUrl} alt="logo" style={{height:32,maxWidth:90,objectFit:"contain",borderRadius:4}}/>
+            :<div style={{width:40,height:40,borderRadius:4,border:"1px dashed var(--border)",
+                display:"flex",alignItems:"center",justifyContent:"center"}}>
                 <Icon name="image" size={14} color="var(--text-muted)"/>
               </div>
           }
@@ -3335,43 +3214,38 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
           ?<input autoFocus value={projectTitle} onChange={e=>setProjectTitle(e.target.value)}
               onBlur={()=>setEditTitle(false)} onKeyDown={e=>e.key==="Enter"&&setEditTitle(false)}
               style={{background:"transparent",border:"none",outline:"none",color:"var(--text)",
-                fontFamily:"inherit",fontSize:14,fontWeight:700,width:240}}/>
+                fontFamily:"var(--font-text)",fontSize:19,fontWeight:600,width:240}}/>
           :<span onClick={()=>setEditTitle(true)} title="Click to edit"
-              style={{fontSize:14,fontWeight:700,cursor:"text",color:"var(--text)",
+              role="button" tabIndex={0} onKeyDown={e=>{if(e.key==="Enter")setEditTitle(true);}}
+              style={{fontSize:19,fontWeight:600,fontFamily:"var(--font-text)",cursor:"text",color:"var(--text)",minWidth:0,
                 whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",maxWidth:260}}>
               {projectTitle}
             </span>
         }
-        {saving&&<span style={{fontSize:10,color:"var(--text-muted)",flexShrink:0,fontStyle:"italic"}}>saving…</span>}
+        {saving&&<span style={{fontSize:15,color:"var(--text-muted)",flexShrink:0,}}>Saving…</span>}
 
         {largeLayerMode&&<span title="Large layers draw viewport detail progressively: zoom in to see every feature"
-          style={{fontSize:9,color:"var(--accent)",border:"1px solid var(--accent)",borderRadius:999,
-            padding:"3px 7px",fontWeight:700,letterSpacing:"0.05em",flexShrink:0}}>ADAPTIVE DETAIL</span>}
+          style={{fontSize:15,color:"var(--text-muted)",border:"1px solid var(--border)",borderRadius:4,
+            padding:"3px 7px",fontWeight:500,flexShrink:0}}>Zoom in for full detail</span>}
 
         {/* Stats */}
-        <div className="geohub-stats" style={{display:"flex",gap:24,alignItems:"center",margin:"0 auto"}}>
-          {[["Layers",layers.length],["Total",totalFeatures.toLocaleString()],["Visible",totalVisible.toLocaleString()]].map(([l,v])=>(
-            <div key={l} style={{textAlign:"center"}}>
-              <div style={{fontSize:16,fontWeight:800,color:"var(--accent)",lineHeight:1}}>{v}</div>
-              <div style={{fontSize:9,color:"var(--text-muted)",letterSpacing:"0.08em",marginTop:2,fontWeight:600}}>{l.toUpperCase()}</div>
-            </div>
+        <div className="geohub-stats" style={{display:"flex",gap:18,alignItems:"baseline",marginLeft:14,color:"var(--text-muted)",whiteSpace:"nowrap"}}>
+          {[[layers.length===1?"layer":"layers",layers.length],["features",totalFeatures.toLocaleString()],["visible",totalVisible.toLocaleString()]].map(([l,v])=>(
+            <span key={l}><span style={{fontFamily:"var(--font-mono)",fontSize:14,color:"var(--text)"}}>{v}</span> {l}</span>
           ))}
         </div>
 
         {/* Actions */}
-        <div className="geohub-topbar-actions" style={{display:"flex",gap:7,alignItems:"center",flexShrink:0}}>
+        <div className="geohub-topbar-actions" style={{display:"flex",gap:6,alignItems:"center",flexShrink:0,marginLeft:"auto"}}>
           {loading&&(
-            <div style={{display:"flex",alignItems:"center",gap:6,fontSize:11,color:"var(--text-muted)"}}>
+            <div style={{display:"flex",alignItems:"center",gap:6,fontSize:15,color:"var(--text-muted)"}}>
               <div style={{width:13,height:13,border:"2px solid var(--accent)",borderTopColor:"transparent",
                 borderRadius:"50%",animation:"spin 0.8s linear infinite"}}/>
               {loadMsg}
             </div>
           )}
-          <button onClick={onThemeToggle}
-            style={{width:34,height:34,borderRadius:9,background:"var(--panel2)",
-              border:"1.5px solid var(--border)",cursor:"pointer",display:"flex",
-              alignItems:"center",justifyContent:"center",color:"var(--text-muted)"}}>
-            <Icon name={isDark?"sun":"moon"} size={14}/>
+          <button onClick={onThemeToggle} className="geohub-icon-btn" title={isDark?"Use the light theme":"Use the dark theme"} aria-label={isDark?"Use the light theme":"Use the dark theme"}>
+            <Icon name={isDark?"sun":"moon"} size={17}/>
           </button>
           {/* View toggle */}
           <Btn onClick={()=>{
@@ -3384,45 +3258,53 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
             });
           }}
             active={viewMode==="dashboard"}
-            title={viewMode==="editor"?"Switch to Dashboard View":"Switch to Editor"}>
-            <Icon name={viewMode==="editor"?"view":"edit2"} size={13}
-              color={viewMode==="dashboard"?"#fff":"var(--text-muted)"}/>
-            {viewMode==="editor"?"Dashboard View":"Editor"}
+            title={viewMode==="editor"?"Show the dashboard":"Back to the map"}>
+            <Icon name={viewMode==="editor"?"chart":"map"} size={15}
+              color={viewMode==="dashboard"?"var(--accent)":"var(--text-muted)"}/>
+            {viewMode==="editor"?"Dashboard":"Map"}
           </Btn>
           {viewMode==="dashboard"&&(
             <Btn onClick={()=>setLayoutPickerOpen(true)} title="Change layout">
               <Icon name="layout" size={13} color="var(--text-muted)"/>
-              {LAYOUT_TEMPLATES[layoutKey]?.label||"Layout"}
+              Layout
             </Btn>
           )}
           <Btn className="geohub-utility" onClick={()=>setTableOpen(p=>!p)} active={tableOpen} disabled={!layers.length}
             title="Attribute table">
-            <Icon name="table" size={13} color={tableOpen?"#fff":"var(--text-muted)"}/> Table
+            <Icon name="table" size={13} color={tableOpen?"var(--accent)":"var(--text-muted)"}/> Table
           </Btn>
           <Btn className="geohub-utility" onClick={()=>setExportOpen(true)} title="Capture a screenshot using your laptop's native tool">
             <Icon name="export" size={13} color="var(--text-muted)"/> Capture
           </Btn>
           <Btn className="geohub-utility" onClick={()=>setAnalysisOpen(true)} title="Spatial analysis tools">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><path d="M4.93 4.93l2.12 2.12M16.95 16.95l2.12 2.12M4.93 19.07l2.12-2.12M16.95 7.05l2.12-2.12"/>
-            </svg>
+            <Icon name="target" size={13} color="var(--text-muted)"/>
             Analysis
           </Btn>
+          <div className="geohub-more" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setMoreOpen(false);}}
+            onKeyDown={e=>{if(e.key==="Escape")setMoreOpen(false);}}>
+            <Btn onClick={()=>setMoreOpen(p=>!p)} active={moreOpen}>More <Icon name="chevD" size={13}/></Btn>
+            {moreOpen&&(
+              <div className="geohub-menu" role="menu">
+                {[["Table","table",()=>setTableOpen(p=>!p),!layers.length],["Capture","export",()=>setExportOpen(true)],["Analysis","target",()=>setAnalysisOpen(true)]].map(([l,ic,fn,off])=>(
+                  <button key={l} role="menuitem" disabled={off} onClick={()=>{setMoreOpen(false);fn();}}><Icon name={ic} size={16}/>{l}</button>
+                ))}
+              </div>
+            )}
+          </div>
           <Btn onClick={()=>setLayerPanelOpen(p=>!p)} active={layerPanelOpen}>
-            <Icon name="layers" size={13} color={layerPanelOpen?"#fff":"var(--text-muted)"}/> Layers
+            <Icon name="layers" size={13} color={layerPanelOpen?"var(--accent)":"var(--text-muted)"}/> Layers
           </Btn>
           {/* Split Add Data: vector file upload + tile layer */}
-          <div style={{display:"flex",height:36,borderRadius:10,overflow:"hidden",
-            boxShadow:"0 4px 12px rgba(200,146,42,0.35)"}}>
+          <div style={{display:"flex",height:40,borderRadius:4}}>
             <label style={{display:"flex",alignItems:"center",gap:6,background:"var(--accent)",
-              color:"#fff",padding:"0 14px",cursor:"pointer",
-              fontSize:12,fontWeight:700,letterSpacing:"0.04em",whiteSpace:"nowrap"}}>
-              <Icon name="upload" size={14} color="#fff"/> Add Data
-              <input type="file" multiple hidden accept=".zip,.geojson,.json,.csv,.kml,.kmz" onChange={handleUpload}/>
+              color:"var(--on-accent)",padding:"0 14px",cursor:"pointer",position:"relative",borderRadius:"4px 0 0 4px",
+              fontSize:16,fontWeight:600,whiteSpace:"nowrap"}}>
+              <Icon name="upload" size={14} color="var(--on-accent)"/> Add data
+              <input type="file" multiple className="geohub-file" accept=".zip,.geojson,.json,.csv,.kml,.kmz" onChange={handleUpload}/>
             </label>
-            <button onClick={()=>setTileModalOpen(true)} title="Add tile/raster layer"
-              style={{background:"var(--accent2)",border:"none",borderLeft:"1px solid rgba(255,255,255,0.2)",
-                padding:"0 10px",cursor:"pointer",display:"flex",alignItems:"center",color:"#fff"}}>
+            <button onClick={()=>setTileModalOpen(true)} title="Add a tile layer" aria-label="Add a tile layer"
+              style={{background:"var(--accent)",border:"none",borderLeft:"1px solid var(--bg)",borderRadius:"0 4px 4px 0",
+                padding:"0 12px",cursor:"pointer",display:"flex",alignItems:"center",color:"var(--on-accent)"}}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>
               </svg>
@@ -3458,22 +3340,21 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
           <>
             {/* Sidebar */}
             {!chartsHidden&&(
-            <div className="geohub-analytics-sidebar" style={{width:380,flexShrink:0,background:"var(--panel)",
-              borderRight:"1.5px solid var(--border)",display:"flex",flexDirection:"column",overflow:"hidden"}}>
+            <div className="geohub-analytics-sidebar slide-l" style={{width:380,flexShrink:0,background:"var(--panel)",
+              borderRight:"1px solid var(--border)",display:"flex",flexDirection:"column",overflow:"hidden"}}>
               {/* Sidebar header */}
-              <div style={{padding:"10px 16px",borderBottom:"1.5px solid var(--border)",
+              <div style={{padding:"10px 16px",borderBottom:"1px solid var(--border)",
                 display:"flex",alignItems:"center",justifyContent:"space-between",flexShrink:0}}>
                 <div style={{display:"flex",alignItems:"center",gap:8}}>
-                  <Icon name="chart" size={15} color="var(--accent)"/>
-                  <span style={{fontSize:13,fontWeight:700,color:"var(--text)"}}>Analytics</span>
+                  <span style={{fontSize:20,fontWeight:600}}>Charts</span>
                 </div>
                 <div style={{display:"flex",gap:6}}>
                   {layers.length>0&&(
                     <button onClick={()=>setSymbolEditorOpen(true)}
                       style={{display:"flex",alignItems:"center",gap:5,background:"var(--panel2)",
-                        border:"1.5px solid var(--border)",borderRadius:7,padding:"4px 10px",
-                        cursor:"pointer",fontSize:10,fontWeight:600,color:"var(--text-muted)",fontFamily:"inherit"}}>
-                      <Icon name="palette" size={11}/> Symbols
+                        border:"1px solid var(--border)",borderRadius:4,padding:"4px 10px",
+                        cursor:"pointer",fontSize:15,fontWeight:600,color:"var(--text-muted)",fontFamily:"inherit"}}>
+                      <Icon name="palette" size={11}/> Colours and symbols
                     </button>
                   )}
                   {layers.length>0&&(()=>{
@@ -3482,11 +3363,11 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
                     return(
                     <button onClick={()=>setFilterPanelOpen(true)}
                       style={{display:"flex",alignItems:"center",gap:5,
-                        background:activeRules?"var(--accent)":"var(--panel2)",
-                        border:`1.5px solid ${activeRules?"var(--accent)":"var(--border)"}`,
-                        borderRadius:7,padding:"4px 10px",cursor:"pointer",fontSize:10,fontWeight:600,
-                        color:activeRules?"#fff":"var(--text-muted)",fontFamily:"inherit"}}>
-                      <Icon name="filter" size={11} color={activeRules?"#fff":"var(--text-muted)"}/>
+                        background:activeRules?"var(--accent-soft)":"var(--panel2)",
+                        border:`1px solid ${activeRules?"var(--accent)":"var(--border)"}`,
+                        borderRadius:4,padding:"4px 10px",cursor:"pointer",fontSize:15,fontWeight:600,
+                        color:activeRules?"var(--accent)":"var(--text-muted)",fontFamily:"inherit"}}>
+                      <Icon name="filter" size={11} color={activeRules?"var(--accent)":"var(--text-muted)"}/>
                       {activeRules?`${activeRules} Filter`:"Filter"}
                     </button>
                     );
@@ -3497,9 +3378,8 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
               {/* Map symbology source */}
               {layers.length>0&&(
                 <div style={{padding:"10px 16px",borderBottom:"1px solid var(--border)",flexShrink:0}}>
-                  <label style={{fontSize:10,fontWeight:600,color:"var(--text-muted)",
-                    letterSpacing:"0.08em",display:"block",marginBottom:6}}>
-                    MAP SYMBOLOGY LAYER · <span style={{color:"var(--accent)"}}>{geomType}</span>
+                  <label style={{fontSize:15,fontWeight:600,color:"var(--text-muted)",display:"block",marginBottom:6}}>
+                    Colour the map by
                   </label>
                   <div style={{display:"flex",gap:6}}>
                     <select value={String(primaryLayerId||"")}
@@ -3522,7 +3402,7 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
                         setPrimaryFieldMap(p=>({...p,[String(primaryLayerId)]:f}));
                       }}
                       style={{...ss(),flex:1}}>
-                      <option value="">— field —</option>
+                      <option value="">Choose a field</option>
                       {fields.map(f=><option key={f} value={f}>{f}</option>)}
                     </select>
                   </div>
@@ -3536,8 +3416,8 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
                   <button onClick={()=>setShowLabels(p=>!p)}
                     style={{display:"flex",alignItems:"center",gap:5,
                       background:showLabels?"var(--accent-soft)":"transparent",
-                      border:`1.5px solid ${showLabels?"var(--accent)":"var(--border)"}`,
-                      borderRadius:7,padding:"4px 10px",cursor:"pointer",fontSize:10,fontWeight:600,
+                      border:`1px solid ${showLabels?"var(--accent)":"var(--border)"}`,
+                      borderRadius:4,padding:"4px 10px",cursor:"pointer",fontSize:15,fontWeight:600,
                       color:showLabels?"var(--accent)":"var(--text-muted)",fontFamily:"inherit",flexShrink:0}}>
                     <Icon name="label" size={12} color={showLabels?"var(--accent)":"var(--text-muted)"}/>
                     Labels
@@ -3554,13 +3434,7 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
               {/* Chart panels */}
               <div style={{flex:1,minHeight:0,overflowY:"auto"}}>
                 {!layers.length?(
-                  <div style={{height:"100%",display:"flex",flexDirection:"column",
-                    alignItems:"center",justifyContent:"center",opacity:0.3,gap:16,padding:40}}>
-                    <Icon name="db" size={48} color="var(--text-muted)"/>
-                    <div style={{textAlign:"center",fontSize:13,lineHeight:1.8,color:"var(--text-muted)"}}>
-                      Upload a shapefile, GeoJSON<br/>or CSV to begin
-                    </div>
-                  </div>
+                  <EmptyMsg>Charts appear here when you add a layer.</EmptyMsg>
                 ):(
                   <>
                     {sidebarCharts.map((chart,ci)=>(
@@ -3582,6 +3456,7 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
                           isDark={isDark}
                           compact={false}
                           applyFilters={applyFilters}
+                          customColorMap={customColorMap}
                         />
                       </div>
                     ))}
@@ -3590,40 +3465,38 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
                         style={{width:"100%",padding:"12px 16px",background:"transparent",border:"none",
                           borderBottom:"1px solid var(--border)",cursor:"pointer",
                           display:"flex",alignItems:"center",gap:8,color:"var(--text-muted)",
-                          fontSize:12,fontFamily:"inherit",justifyContent:"center",fontWeight:600,
+                          fontSize:15,fontFamily:"inherit",fontWeight:600,
                           transition:"background 0.12s"}}
                         onMouseEnter={e=>e.currentTarget.style.background="var(--hover)"}
                         onMouseLeave={e=>e.currentTarget.style.background="transparent"}>
-                        <Icon name="plus" size={14}/> Add Chart Panel
+                        <Icon name="plus" size={14}/> Add chart
                       </button>
                     )}
 
                     {/* Legend for primary layer */}
                     {primaryField&&layers.length>0&&(()=>{
-                      const baseColors=buildColorMap(activeLayer?.geojson?.features||[],primaryField);
-                      const mergedColors={...baseColors,...customColorMap};
+                      const mergedColors=classColours(activeLayer?.geojson?.features||[],primaryField,customColorMap[String(activeLayer?.id)]);
+                      const shapes=customShapeMap[String(activeLayer?.id)]||{};
                       const cats=Object.keys(mergedColors);
                       if(!cats.length) return null;
                       const visFeats=visibleFeatsByLayer[String(activeLayer?.id)]||[];
                       return(
                         <div style={{padding:"14px 16px",borderBottom:"1px solid var(--border)"}}>
-                          <div style={{fontSize:10,fontWeight:700,color:"var(--text-muted)",
-                            letterSpacing:"0.08em",marginBottom:10,textTransform:"uppercase"}}>
-                            Legend · {primaryField}
-                            <span style={{marginLeft:8,color:"var(--accent)",fontWeight:600}}>{geomType}</span>
+                          <div style={{fontSize:18,fontWeight:600,marginBottom:10}}>
+                            Legend: {primaryField}
                           </div>
                           <div style={{display:"flex",flexDirection:"column",gap:7}}>
                             {cats.map(val=>{
                               const col=mergedColors[val];
-                              const shape=customShapeMap[val]||"circle";
+                              const shape=shapes[val]||"circle";
                               const cnt=visFeats.filter(f=>String(f.properties?.[primaryField])===val).length;
                               return(
                                 <div key={val} style={{display:"flex",alignItems:"center",gap:9}}>
                                   <span dangerouslySetInnerHTML={{__html:legendSwatch(geomType,col,shape,22,14)}}
                                     style={{flexShrink:0,display:"flex",alignItems:"center"}}/>
-                                  <span style={{flex:1,fontSize:12,color:"var(--text)",overflow:"hidden",
+                                  <span style={{flex:1,fontSize:15,color:"var(--text)",overflow:"hidden",
                                     textOverflow:"ellipsis",whiteSpace:"nowrap",fontWeight:500}}>{val}</span>
-                                  <span style={{fontSize:11,color:"var(--text-muted)",fontFamily:"monospace",flexShrink:0}}>{cnt}</span>
+                                  <span style={{fontSize:13,color:"var(--text-muted)",fontFamily:"var(--font-mono)",flexShrink:0}}>{cnt}</span>
                                 </div>
                               );
                             })}
@@ -3636,21 +3509,21 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
               </div>
 
               {/* Sidebar footer */}
-              <div style={{borderTop:"1.5px solid var(--border)",padding:"8px 16px",flexShrink:0,
+              <div style={{borderTop:"1px solid var(--border)",padding:"8px 16px",flexShrink:0,
                 background:"var(--panel)",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
-                <span style={{fontSize:11,color:"var(--text-muted)"}}>
+                <span style={{fontSize:15,color:"var(--text-muted)"}}>
                   {totalVisible.toLocaleString()} visible / {totalFeatures.toLocaleString()} total
                 </span>
-                <span style={{fontSize:10,color:"var(--accent)",fontWeight:700,letterSpacing:"0.06em"}}>GeoHub v7</span>
+                <span style={{fontSize:15,color:"var(--text-muted)"}}>GeoHub v7</span>
               </div>
             </div>
             )}
             {/* Collapse/expand sidebar toggle */}
-            <button onClick={()=>setChartsHidden(p=>!p)} title={chartsHidden?"Show analytics panel":"Hide analytics panel"}
+            <button onClick={()=>setChartsHidden(p=>!p)} title={chartsHidden?"Show charts":"Hide charts"}
               style={{position:"absolute",left:chartsHidden?0:380,top:"50%",transform:"translateY(-50%)",
-                zIndex:200,width:16,height:48,background:"var(--panel2)",
-                border:"1.5px solid var(--border)",borderLeft:chartsHidden?"1.5px solid var(--border)":"none",
-                borderRadius:chartsHidden?"0 6px 6px 0":"0 6px 6px 0",
+                zIndex:200,width:24,minWidth:24,height:56,background:"var(--panel2)",
+                border:"1px solid var(--border)",borderLeft:chartsHidden?"1px solid var(--border)":"none",
+                borderRadius:chartsHidden?"0 4px 4px 0":"0 4px 4px 0",
                 cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",
                 color:"var(--text-muted)",padding:0,transition:"left 0.18s"}}>
               <Icon name={chartsHidden?"chevR":"chevL"} size={11}/>
@@ -3660,11 +3533,8 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
             <div ref={dashRef} style={{flex:1,position:"relative",overflow:"hidden"}}>
               <MapSlot mapProps={mapProps} isDark={isDark}/>
               {/* Coordinate display */}
-              <div style={{position:"absolute",bottom:26,left:0,right:0,height:22,
-                background:isDark?"rgba(15,25,35,0.88)":"rgba(255,255,255,0.88)",
-                borderTop:"1px solid var(--border)",display:"flex",alignItems:"center",
-                padding:"0 14px",zIndex:499}}>
-                <span style={{fontSize:11,color:"var(--text-muted)",fontFamily:"monospace"}}>📍 {coordDisplay}</span>
+              <div style={{position:"absolute",bottom:0,left:0,height:30,display:"flex",alignItems:"center",padding:"0 14px",zIndex:500}}>
+                <span style={{fontSize:13,color:"var(--text-muted)",fontFamily:"var(--font-mono)"}}>{coordDisplay==="—"?"":coordDisplay}</span>
               </div>
             </div>
           </>
@@ -3672,15 +3542,14 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
 
         {/* LAYER PANEL */}
         {layerPanelOpen&&(
-          <div className="geohub-layer-panel" style={{position:"absolute",right:0,top:0,bottom:0,width:290,
-            background:"var(--panel)",borderLeft:"1.5px solid var(--border)",
+          <div className="geohub-layer-panel slide-r" style={{position:"absolute",right:0,top:0,bottom:0,width:290,
+            background:"var(--panel)",borderLeft:"1px solid var(--border)",
             zIndex:600,display:"flex",flexDirection:"column",
-            boxShadow:"-4px 0 24px var(--shadow)"}}>
-            <div style={{padding:"13px 16px",borderBottom:"1.5px solid var(--border)",
+            boxShadow:"0 8px 28px var(--shadow)"}}>
+            <div style={{padding:"13px 16px",borderBottom:"1px solid var(--border)",
               display:"flex",alignItems:"center",justifyContent:"space-between"}}>
               <div style={{display:"flex",alignItems:"center",gap:8}}>
-                <Icon name="layers" size={15} color="var(--accent)"/>
-                <span style={{fontSize:13,fontWeight:700,color:"var(--text)"}}>Layer Manager</span>
+                <span style={{fontSize:20,fontWeight:600}}>Layers</span>
               </div>
               <button onClick={()=>setLayerPanelOpen(false)}
                 style={{background:"none",border:"none",cursor:"pointer",color:"var(--text-muted)",padding:4}}>
@@ -3688,7 +3557,7 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
               </button>
             </div>
             <div style={{flex:1,overflowY:"auto",padding:"6px 0"}}>
-              {!layers.length?<EmptyMsg>No layers loaded</EmptyMsg>
+              {!layers.length?<EmptyMsg>No layers yet.</EmptyMsg>
                 :layers.map(layer=>(
                 <div key={layer.id}
                   style={{padding:"11px 16px",
@@ -3707,10 +3576,10 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
                     <div style={{width:12,height:12,
                       borderRadius:layer.type==="tile"?"2px":layer.geomType==="Polygon"?"3px":layer.geomType==="Line"?"2px":"50%",
                       background:layer.type==="tile"?"var(--text-muted)":layer.color,flexShrink:0,
-                      border:layer.type==="tile"?"2px dashed var(--border)":"none"}}/>
+                      border:layer.type==="tile"?"1px dashed var(--border)":"none"}}/>
                     <div style={{flex:1,minWidth:0}}>
-                      <div style={{fontSize:13,fontWeight:600,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{layer.name}</div>
-                      <div style={{fontSize:10,color:"var(--text-muted)",marginTop:2}}>
+                      <div style={{fontSize:16,fontWeight:600,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{layer.name}</div>
+                      <div style={{fontSize:15,color:"var(--text-muted)",marginTop:2}}>
                         {layer.type==="tile"
                           ?<span style={{color:"var(--accent)"}}>Tile Layer · {layer.tileUrl?.slice(0,30)}…</span>
                           :`${layer.geomType||"?"} · ${(layer.geojson?.features?.length||0).toLocaleString()} features`}
@@ -3718,11 +3587,11 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
                     </div>
                     <button onClick={e=>{e.stopPropagation();toggleLayer(layer.id);}}
                       style={{background:"none",border:"none",cursor:"pointer",
-                        color:layer.visible?"var(--accent)":"var(--text-muted)",padding:3}}>
+                        color:layer.visible?"var(--text)":"var(--text-muted)",padding:3}}>
                       <Icon name={layer.visible?"eye":"eyeOff"} size={15}/>
                     </button>
                     <button onClick={e=>{e.stopPropagation();removeLayer(layer.id);}}
-                      style={{background:"none",border:"none",cursor:"pointer",color:"var(--danger)",padding:3}}>
+                      style={{background:"none",border:"none",cursor:"pointer",color:"var(--text-muted)",padding:3}}>
                       <Icon name="trash" size={14}/>
                     </button>
                   </div>
@@ -3740,7 +3609,7 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
                         onChange={e=>setLayerOpacity(p=>({...p,[layer.id]:+e.target.value}))}
                         style={{flex:1}}/>
                     )}
-                    <span style={{fontSize:10,color:"var(--text-muted)",minWidth:26,textAlign:"right",fontFamily:"monospace"}}>
+                    <span style={{fontSize:13,color:"var(--text-muted)",minWidth:26,textAlign:"right",fontFamily:"var(--font-mono)"}}>
                       {Math.round(((layer.type==="tile"?layer.tileOpacity:layerOpacity[layer.id])??1)*100)}%
                     </span>
                   </div>
@@ -3749,12 +3618,10 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
             </div>
             <div style={{borderTop:"1px solid var(--border)",padding:12}}>
               <label style={{display:"flex",alignItems:"center",gap:8,background:"var(--panel2)",
-                border:"1.5px dashed var(--border)",borderRadius:10,padding:"10px 14px",
-                cursor:"pointer",fontSize:12,color:"var(--text-muted)",justifyContent:"center",fontWeight:600}}
-                onMouseEnter={e=>{e.currentTarget.style.borderColor="var(--accent)";e.currentTarget.style.color="var(--accent)";}}
-                onMouseLeave={e=>{e.currentTarget.style.borderColor="var(--border)";e.currentTarget.style.color="var(--text-muted)";}}>
-                <Icon name="plus" size={14}/> Add Layer
-                <input type="file" multiple hidden accept=".zip,.geojson,.json,.csv,.kml,.kmz" onChange={handleUpload}/>
+                border:"1px dashed var(--border)",borderRadius:4,padding:"10px 14px",
+                cursor:"pointer",fontSize:16,color:"var(--text)",fontWeight:500,position:"relative"}}>
+                <Icon name="plus" size={14}/> Add layer
+                <input type="file" multiple className="geohub-file" accept=".zip,.geojson,.json,.csv,.kml,.kmz" onChange={handleUpload}/>
               </label>
             </div>
           </div>
@@ -3792,6 +3659,7 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
           customOutlineWidthMap={customOutlineWidthMap[String(activeLayer?.id)]||{}}
           customHollowMap={customHollowMap[String(activeLayer?.id)]||{}}
           primaryField={primaryField}
+          imagery={onImagery}
           onColorChange={(cat,col)=>setCustomColorMap(p=>({...p,[String(activeLayer?.id)]:{...(p[String(activeLayer?.id)]||{}),[cat]:col}}))}
           onShapeChange={(cat,shape)=>setCustomShapeMap(p=>({...p,[String(activeLayer?.id)]:{...(p[String(activeLayer?.id)]||{}),[cat]:shape}}))}
           onOpacityChange={(cat,val)=>setCustomOpacityMap(p=>({...p,[String(activeLayer?.id)]:{...(p[String(activeLayer?.id)]||{}),[cat]:val}}))}
@@ -3852,50 +3720,9 @@ export default function App(){
   const [theme,setTheme]=useState(()=>localStorage.getItem("geohub_theme")||"dark");
 
   useEffect(()=>{
-    Object.entries(THEMES[theme]).forEach(([k,v])=>document.documentElement.style.setProperty(k,v));
+    document.documentElement.dataset.theme=theme;
     localStorage.setItem("geohub_theme",theme);
   },[theme]);
-
-  useEffect(()=>{
-    if(document.getElementById("geohub-root-css")) return;
-    const el=document.createElement("style");el.id="geohub-root-css";
-    el.textContent=`
-      *{box-sizing:border-box;margin:0;padding:0}
-      body,html,#root{height:100%;width:100%;font-family:Inter,'DM Sans',sans-serif;background:var(--bg);letter-spacing:.003em}
-      button,input,select{font:inherit}
-      button:focus-visible,input:focus-visible,select:focus-visible,[role=button]:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
-      .geohub-landing-hero{position:relative;overflow:hidden;background-image:linear-gradient(115deg,rgba(0,0,0,.15),transparent 58%)!important}
-      .geohub-landing-hero>div{position:relative;z-index:1}
-      .geohub-landing-hero:before{content:"";position:absolute;width:42rem;height:42rem;right:-17rem;top:-21rem;border:1px solid rgba(206,125,53,.28);border-radius:48% 52% 46% 54%/52% 44% 56% 48%;box-shadow:0 0 0 32px rgba(206,125,53,.035),0 0 0 68px rgba(206,125,53,.026),0 0 0 112px rgba(206,125,53,.018);transform:rotate(-16deg)}
-      .geohub-landing-hero:after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.48;background:repeating-radial-gradient(ellipse at 88% 45%,transparent 0 18px,rgba(206,125,53,.13) 19px 20px,transparent 21px 34px)}
-      .geohub-project-card{position:relative;overflow:hidden;background:linear-gradient(145deg,var(--panel),var(--panel2))!important;border-color:transparent!important;box-shadow:inset 0 0 0 1px var(--border),0 10px 22px rgba(0,0,0,.08)!important}
-      .geohub-project-card:before{content:"";position:absolute;inset:0 0 auto;height:4px;background:linear-gradient(90deg,var(--accent),rgba(206,125,53,0));opacity:.9}
-      .geohub-project-card:nth-child(3n+2):before{background:linear-gradient(90deg,#6f9a78,rgba(111,154,120,0))}
-      .geohub-project-card:nth-child(3n):before{background:linear-gradient(90deg,#a75043,rgba(167,80,67,0))}
-      .geohub-project-card:hover{box-shadow:inset 0 0 0 1px var(--accent),0 18px 34px rgba(0,0,0,.18)!important}
-      .geohub-project-card:focus-visible{border-color:var(--accent)!important}
-      .geohub-project-card>div:first-child{background:rgba(206,125,53,.11)!important;border-color:rgba(206,125,53,.25)!important}
-      .geohub-empty-projects{max-width:540px;margin:0 auto;border:1px dashed var(--border);border-radius:18px;background:radial-gradient(circle at 50% 0,var(--accent-soft),transparent 48%),var(--panel2)}
-      .geohub-start-strip{max-width:960px;margin:20px auto 0;padding:18px 24px;display:grid;grid-template-columns:1.25fr 1fr;align-items:center;gap:24px;border:1px solid var(--border);border-radius:14px;background:var(--panel);box-shadow:0 8px 18px var(--shadow)}
-      .geohub-eyebrow{font-size:10px;font-weight:800;letter-spacing:.1em;color:var(--accent);margin-bottom:5px}
-      .geohub-start-copy{font-size:12px;line-height:1.55;color:var(--text-muted);max-width:365px}
-      .geohub-start-steps{display:flex;gap:12px;flex-wrap:wrap;color:var(--text-muted);font-size:11px}
-      .geohub-start-steps b{color:var(--accent);font-size:10px;letter-spacing:.06em;margin-right:4px}
-      .geohub-primary-action{display:flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:0 18px;border:1px solid rgba(255,255,255,.13);border-radius:9px;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;font-size:12px;font-weight:750;letter-spacing:.035em;cursor:pointer;box-shadow:0 5px 16px rgba(120,57,26,.26);transition:transform .16s ease,box-shadow .16s ease,filter .16s ease}
-      .geohub-primary-action:hover{transform:translateY(-2px);filter:saturate(1.08);box-shadow:0 12px 24px rgba(120,57,26,.32)}
-      .geohub-topbar{background:linear-gradient(90deg,var(--panel),var(--panel2))!important}
-      @media(max-width:1120px){.geohub-stats{display:none!important}.geohub-topbar-actions{margin-left:auto;max-width:calc(100vw - 340px);overflow-x:auto;padding:2px}}
-      @media(max-width:720px){.geohub-landing-nav{padding:0 18px!important}.geohub-landing-hero{padding:34px 20px 30px!important}.geohub-start-strip{margin:0 20px;padding:18px 0;grid-template-columns:1fr;gap:14px}.geohub-projects-wrap{padding:28px 20px!important}.geohub-project-grid{grid-template-columns:1fr!important}.geohub-topbar{padding:0 8px!important;gap:6px!important}.geohub-topbar-actions{gap:5px!important;max-width:calc(100vw - 130px)}}
-      @keyframes spin{to{transform:rotate(360deg)}}
-      @keyframes loadbar{0%{width:0%;margin-left:0}50%{width:60%;margin-left:20%}100%{width:0%;margin-left:100%}}
-    `;
-    document.head.appendChild(el);
-    if(!document.querySelector('link[href*="fonts.googleapis"]')){
-      const l=document.createElement("link");l.rel="stylesheet";
-      l.href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap";
-      document.head.appendChild(l);
-    }
-  },[]);
 
   useEffect(()=>{
     loadStyle(CDN.leaflet_css);
@@ -3905,25 +3732,17 @@ export default function App(){
       loadScript(CDN.html2canvas),loadScript(CDN.jspdf),
       loadScript(CDN.togeojson),loadScript(CDN.jszip),loadScript(CDN.turf),
       loadScript(CDN.leaflet_image),
+      // Charts are drawn on canvas, so their fonts must be ready first
+      ...['500 15px "Barlow Condensed"','600 15px "Barlow Condensed"','400 13px "IBM Plex Mono"','500 13px "IBM Plex Mono"'].map(f=>document.fonts.load(f).catch(()=>{})),
     ]).then(()=>loadScript(CDN.vectorgrid)).then(()=>setReady(true)).catch(console.error);
   },[]);
 
   const toggleTheme=()=>setTheme(t=>t==="dark"?"light":"dark");
 
   if(!ready) return(
-    <div style={{display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",
-      height:"100vh",background:"#121816",gap:20}}>
-      <svg width="52" height="52" viewBox="0 0 36 36">
-        <polygon points="18,3 33,30 3,30" fill="#28332e" stroke="#ce7d35" strokeWidth="1.5"/>
-        <polygon points="18,10 26,25 10,25" fill="#ce7d35" opacity="0.85"/>
-      </svg>
-      <div style={{color:"#ce7d35",fontFamily:"Inter,sans-serif",fontSize:15,fontWeight:700,letterSpacing:"0.04em"}}>
-        Loading GeoHub…
-      </div>
-      <div style={{width:180,height:3,background:"#1c2a3d",borderRadius:3,overflow:"hidden"}}>
-        <div style={{height:"100%",background:"#ce7d35",borderRadius:3,animation:"loadbar 1.8s ease-in-out infinite"}}/>
-      </div>
-      <style>{`@keyframes spin{to{transform:rotate(360deg)}}@keyframes loadbar{0%{width:0%;margin-left:0}50%{width:60%;margin-left:20%}100%{width:0%;margin-left:100%}}`}</style>
+    <div style={{display:"flex",alignItems:"center",justifyContent:"center",height:"100vh",
+      color:"var(--text-muted)",fontSize:18}}>
+      Loading GeoHub…
     </div>
   );
 

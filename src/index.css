@@ -1,111 +1,137 @@
-:root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
-
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
-
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
+/* GeoHub design tokens. Every colour in the interface comes from here. */
+:root{
+  --bg:#FFFFFF; --panel:#F5F5F5; --panel2:#FFFFFF; --panel3:#EBEBEB;
+  --border:#E3E3E3; --text:#111111; --text-muted:#5C5C5C;
+  --accent:#A8401E; --accent-soft:#F6E8E3; --on-accent:#FFFFFF;
+  --hover:rgba(17,17,17,.05); --danger:#A3162A; --shadow:rgba(17,17,17,.18);
+  --contour:#1C93A6; --backdrop:rgba(17,17,17,.45);
+  --font-text:'Source Serif 4 Variable',Georgia,'Times New Roman',serif;
+  --font-ui:'Barlow Condensed','Arial Narrow',Arial,sans-serif;
+  --font-mono:'IBM Plex Mono',Consolas,monospace;
+  --ease:cubic-bezier(.2,.8,.2,1);
+  color-scheme:light;
+}
+:root[data-theme=dark]{
+  --bg:#0F1113; --panel:#181B1E; --panel2:#0F1113; --panel3:#23272B;
+  --border:#2A2D31; --text:#ECECEC; --text-muted:#9A9A9A;
+  --accent:#E0693F; --accent-soft:#2B1D18; --on-accent:#0F1113;
+  --hover:rgba(236,236,236,.06); --danger:#FF8F9C; --shadow:rgba(0,0,0,.6);
+  --contour:#E0693F; --backdrop:rgba(0,0,0,.6);
+  color-scheme:dark;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
+*{box-sizing:border-box;margin:0;padding:0}
+html,body,#root{height:100%;width:100%}
+body{font-family:var(--font-ui);font-size:16px;line-height:1.4;color:var(--text);background:var(--bg);
+  text-align:left;font-synthesis:none;-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
 
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
-}
+/* Controls */
+button,select{min-height:40px}
+button{min-width:40px;transition:background-color .15s,border-color .15s,color .15s}
+select{outline:none;text-overflow:ellipsis}
+input::placeholder{color:var(--text-muted);opacity:1}
+:is(button,input,select,a,[role=button],label):focus-visible,label:focus-within:has(:focus-visible){
+  outline:2px solid var(--accent)!important;outline-offset:2px}
+.geohub-file{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.geohub-icon-btn{display:flex;align-items:center;justify-content:center;width:40px;height:40px;flex-shrink:0;
+  background:none;border:1px solid transparent;border-radius:4px;color:var(--text-muted);cursor:pointer}
+.geohub-icon-btn:hover{background:var(--hover);color:var(--text)}
+.geohub-map-btn{background:var(--bg);border-color:var(--border)}
+.geohub-map-btn:hover{background:var(--panel);color:var(--text)}
+.geohub-btn:hover:not(:disabled){color:var(--text);border-color:var(--text-muted)}
+.geohub-main-action{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 20px;border:0;border-radius:4px;
+  background:var(--accent);color:var(--on-accent);font-size:18px;font-weight:600;cursor:pointer;white-space:nowrap}
+.geohub-main-action:hover{background:color-mix(in srgb,var(--accent) 88%,var(--text))}
 
-body {
-  margin: 0;
-}
+/* Range inputs and scrollbars */
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;min-width:0;height:24px;background:transparent;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:2px;background:var(--text-muted)}
+input[type=range]::-moz-range-track{height:2px;background:var(--text-muted)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;margin-top:-7px;border-radius:50%;background:var(--text);border:2px solid var(--panel)}
+input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:var(--text);border:2px solid var(--panel)}
+input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
+*{scrollbar-width:thin;scrollbar-color:var(--border) transparent}
 
-#root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-}
+/* Map */
+.leaflet-container{background:var(--panel3)!important;font-family:var(--font-ui)!important;outline:0}
+.leaflet-bottom{bottom:34px!important}
+.leaflet-control-scale-line{background:rgba(255,255,255,.92)!important;color:#111!important;border:1px solid #111!important;border-top:0!important;
+  font:500 13px/1.3 var(--font-mono)!important;padding:2px 6px!important;text-shadow:none!important}
+.geo-div-icon,.geo-label{background:none!important;border:none!important;box-shadow:none!important}
+.geo-label-text{display:inline-block;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:2px;
+  padding:2px 6px;font:500 14px/1.3 var(--font-ui);white-space:nowrap;pointer-events:none}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--bg)!important;color:var(--text)!important;box-shadow:0 4px 18px var(--shadow)!important}
+.leaflet-popup-content-wrapper{border:1px solid var(--border);border-radius:4px!important}
+.leaflet-popup-content{margin:14px 16px!important;font:400 15px/1.4 var(--font-ui)!important}
+.leaflet-container a.leaflet-popup-close-button{color:var(--text-muted);width:32px;height:32px;line-height:32px;font-size:20px}
+.geo-pop-title{font:600 18px/1.3 var(--font-text);margin:0 24px 8px 0}
+.geo-pop-row{display:flex;gap:14px;padding:5px 0;border-top:1px solid var(--border)}
+.geo-pop-row span:first-child{color:var(--text-muted);min-width:90px;flex-shrink:0}
+.geo-pop-row span:last-child{word-break:break-word}
 
-h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
-}
+.leaflet-control-attribution{background:var(--bg)!important;color:var(--text-muted)!important;font-size:13px;padding:1px 6px!important}
+.leaflet-control-attribution a{color:inherit!important}
 
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
-}
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
-}
-p {
-  margin: 0;
-}
+/* Top bar */
+.geohub-more{position:relative;display:none}
+.geohub-menu{position:absolute;top:46px;right:0;min-width:180px;padding:4px;z-index:700;background:var(--bg);
+  border:1px solid var(--border);border-radius:4px;box-shadow:0 8px 24px var(--shadow)}
+.geohub-menu button{display:flex;align-items:center;gap:10px;width:100%;padding:0 12px;background:none;border:0;border-radius:2px;
+  color:var(--text);font-size:16px;font-weight:500;cursor:pointer;text-align:left}
+.geohub-menu button:hover{background:var(--hover)}
+.geohub-menu button:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:1340px){.geohub-topbar .geohub-utility{display:none!important}.geohub-more{display:block}}
+@media(max-width:1160px){.geohub-stats{display:none!important}}
 
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
-}
+/* Home */
+.home{height:100%;overflow-y:auto;background:var(--bg)}
+.home-in{max-width:1168px;margin:0 auto;padding:0 32px}
+.home-nav{border-bottom:1px solid var(--border)}
+.home-nav .home-in{height:68px;display:flex;align-items:center;justify-content:space-between}
+.home-brand{display:flex;align-items:center;gap:12px;font:600 21px/1 var(--font-text)}
+.home-brand small{font:500 16px/1 var(--font-ui);color:var(--text-muted);padding-left:12px;border-left:1px solid var(--border)}
+.home-intro{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);align-items:center;gap:48px;padding-top:56px;padding-bottom:56px}
+.home h1{font:600 52px/1.08 var(--font-text);letter-spacing:-.01em;text-wrap:balance}
+.home-lead{margin-top:20px;max-width:34em;font:400 19px/1.55 var(--font-text);color:var(--text-muted)}
+.home-sec{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:28px}
+.home h2{font:600 32px/1.2 var(--font-text)}
+.home-projects{position:relative;border-top:1px solid var(--border)}
+.home-projects>.home-in{position:relative;padding-top:44px;padding-bottom:72px}
+.home-create{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.home-create input{height:44px;width:290px;padding:0 14px;font:400 17px var(--font-text);background:var(--bg);border:1px solid var(--text-muted);border-radius:4px;outline:none}
+.home-empty{padding:32px 0;border-top:1px solid var(--border)}
+.home-empty p{margin-top:6px;font:400 17px/1.55 var(--font-text);color:var(--text-muted)}
+.home-foot{border-top:1px solid var(--border);font-size:16px;color:var(--text-muted)}
+.home-foot .home-in{padding-top:22px;padding-bottom:22px}
+.geohub-project-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:40px 32px}
+.geohub-project-card{cursor:pointer;min-width:0}
+.card-pic{aspect-ratio:4/3;overflow:hidden;background:var(--panel);border:1px solid var(--border)}
+.card-pic svg{display:block;width:100%;height:100%;transition:transform .5s var(--ease)}
+.geohub-project-card:is(:hover,:focus-visible) .card-pic svg{transform:scale(1.03)}
+.card-row{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-top:14px}
+.card-name{font:600 22px/1.25 var(--font-text);overflow-wrap:anywhere;min-width:0}
+.card-name span,.draw{background:linear-gradient(currentColor,currentColor) 0 100%/0 1px no-repeat;transition:background-size .3s var(--ease)}
+.geohub-project-card:is(:hover,:focus-visible) .card-name span,.draw:hover{background-size:100% 1px}
+.card-meta{margin-top:4px;color:var(--text-muted)}
+.contours{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:0;transition:opacity .3s;
+  color:var(--contour);-webkit-mask-image:radial-gradient(circle 190px at var(--mx,50%) var(--my,50%),#000 25%,transparent);
+  mask-image:radial-gradient(circle 190px at var(--mx,50%) var(--my,50%),#000 25%,transparent)}
+.contours.on{opacity:.5}
 
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
-}
+/* 3D layer stack: separates once when the page opens, then follows the pointer slightly */
+.stack{perspective:1100px;height:370px;display:flex;align-items:center;justify-content:center}
+.stack-in{position:relative;width:290px;height:290px;transform-style:preserve-3d;
+  transform:rotateX(calc(58deg + var(--ry,0deg))) rotateZ(calc(-38deg + var(--rx,0deg)));transition:transform .5s var(--ease)}
+.stack-in>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;transform:translateZ(var(--z));animation:lift 1.2s var(--ease) both}
+@keyframes lift{from{transform:translateZ(0)}to{transform:translateZ(var(--z))}}
+
+/* Panels */
+.slide-l{animation:slide-l .2s var(--ease)} .slide-r{animation:slide-r .2s var(--ease)} .fade{animation:fade .2s}
+@keyframes slide-l{from{transform:translateX(-24px);opacity:0}}
+@keyframes slide-r{from{transform:translateX(24px);opacity:0}}
+@keyframes fade{from{opacity:0}}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+@media(max-width:900px){.home-intro{grid-template-columns:1fr;padding-top:36px;padding-bottom:36px}.stack{display:none}.home h1{font-size:38px}.home-in{padding-left:20px;padding-right:20px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}}

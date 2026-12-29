@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { CHART_PALETTE, buildColorMap, classColours } from "./mapColours.js";
-import { Contours, LayerStack, ProjectPicture, reducedMotion } from "./HomeArt.jsx";
+import { Contours, ProjectPicture, reducedMotion } from "./HomeArt.jsx";
+import Terrain from "./Terrain.jsx";
 
 /* ═══════════════════════════════════════════
    CDN
@@ -24,7 +25,7 @@ const CDN = {
    CONSTANTS
 ═══════════════════════════════════════════ */
 /* Drawn on top of imagery (measuring, highlight, search). Map classes never use it. */
-const MAP_MARK = "#E0693F";
+const MAP_MARK = "#F8D100";
 const NO_CLASS = "#8A8F94";
 const POINT_SHAPES = ["circle","square","triangle","diamond","star","cross","hexagon"];
 const FEATURE_AREA_CACHE = new WeakMap();
@@ -103,13 +104,24 @@ function ringAreaM2(coords) {
   }
   return Math.abs(area*R*R/2);
 }
+// Outer ring minus its holes
+const polygonAreaM2=rings=>Math.max(0,rings.reduce((s,r,i)=>s+(i?-1:1)*ringAreaM2(r),0));
 function featureAreaM2(f) {
   const t=f.geometry?.type, c=f.geometry?.coordinates;
   if(!t||!c) return 0;
-  if(t==="Polygon")      return ringAreaM2(c[0]);
-  if(t==="MultiPolygon") return c.reduce((s,p)=>s+ringAreaM2(p[0]),0);
+  if(t==="Polygon")      return polygonAreaM2(c);
+  if(t==="MultiPolygon") return c.reduce((s,p)=>s+polygonAreaM2(p),0);
   return 0;
 }
+
+/* Hectares by default, m² below 1 ha, km² above 10,000 ha. The largest value picks the unit. */
+const areaUnit=max=>max>=1e8?"km²":max>=9950?"ha":"m²";
+const toAreaUnit=(m2,unit)=>{
+  const v=unit==="km²"?m2/1e6:unit==="ha"?m2/1e4:m2;
+  return +v.toFixed(unit==="m²"?0:v<0.1?4:2);
+};
+const fmtArea=m2=>{const u=areaUnit(m2);return `${toAreaUnit(m2,u).toLocaleString()} ${u}`;};
+const areaHa=f=>+(cachedFeatureAreaM2(f)/1e4).toFixed(4);
 
 function cachedFeatureAreaM2(feature){
   if(FEATURE_AREA_CACHE.has(feature)) return FEATURE_AREA_CACHE.get(feature);
@@ -392,12 +404,9 @@ function buildChartData(features,field,geomType,chartMode,colorMap){
   if(!features?.length||!field) return null;
   const totals={};
   if(chartMode==="area"&&geomType==="Polygon"){
-    const areaKey=features[0]?.properties
-      ?Object.keys(features[0].properties).find(k=>/shape.?area|area_ha|area_km|area_m2|area$/i.test(k))
-      :null;
     features.forEach(f=>{
       const v=String(f.properties?.[field]??"N/A");
-      const a=areaKey&&f.properties[areaKey]!=null?+f.properties[areaKey]||0:cachedFeatureAreaM2(f);
+      const a=cachedFeatureAreaM2(f);
       totals[v]=(totals[v]||0)+a;
     });
   } else {
@@ -412,10 +421,10 @@ function buildChartData(features,field,geomType,chartMode,colorMap){
   let pcts=raw.map(v=>displaySum>0?+((v/displaySum)*100).toFixed(1):0);
   if(pcts.length>0){const diff=100-pcts.reduce((s,v)=>s+v,0);pcts[pcts.length-1]=+(pcts[pcts.length-1]+diff).toFixed(1);}
   const unit=chartMode==="area"
-    ?(raw.some(v=>v>=1e6)?"km²":raw.some(v=>v>=1e4)?"ha":"m²")
+    ?areaUnit(Math.max(...raw,0))
     :"features";
   const dv=chartMode==="area"
-    ?raw.map(v=>unit==="km²"?+(v/1e6).toFixed(3):unit==="ha"?+(v/1e4).toFixed(2):+v.toFixed(0))
+    ?raw.map(v=>toAreaUnit(v,unit))
     :raw;
   const colors=labels.map(l=>colorMap[l]||CHART_PALETTE[labels.indexOf(l)%CHART_PALETTE.length]);
   return{labels,values:dv,raw,colors,unit,percentages:pcts};
@@ -425,7 +434,7 @@ function buildChartData(features,field,geomType,chartMode,colorMap){
    CHART INNER  (key-forced remount = no bug)
 ═══════════════════════════════════════════ */
 const BAR_ROW=32;
-const fmtNum=v=>typeof v==="number"?v.toLocaleString(undefined,{maximumFractionDigits:2}):v;
+const fmtNum=v=>typeof v==="number"?v.toLocaleString(undefined,{maximumFractionDigits:Math.abs(v)<0.1?4:2}):v;
 
 function ChartInner({built,chartType,isDark,animKey}){
   const ref=useRef(null), inst=useRef(null), grown=useRef({key:null,at:0});
@@ -433,8 +442,8 @@ function ChartInner({built,chartType,isDark,animKey}){
     if(!ref.current||!built) return;
     if(inst.current){inst.current.destroy();inst.current=null;}
     const {labels,values,colors,unit,percentages}=built;
-    const ink=isDark?"#ECECEC":"#111111",quiet=isDark?"#9A9A9A":"#5C5C5C",
-      line=isDark?"#2A2D31":"#E3E3E3",surface=isDark?"#181B1E":"#F5F5F5";
+    const ink=isDark?"#F2F2F2":"#001721",quiet=isDark?"#9DB3BD":"#4E5F68",
+      line=isDark?"#1B3B49":"#DBE2E5",surface=isDark?"#06222E":"#F2F2F2";
     const isPolar=chartType==="pie"||chartType==="donut",isBar=chartType==="bar";
     const font={size:15,family:"Barlow Condensed",weight:500},mono={size:13,family:"IBM Plex Mono"};
     // Grow on load and after a filter, but stay still while the map is panned
@@ -475,7 +484,7 @@ function ChartInner({built,chartType,isDark,animKey}){
               }));
             },
           }},
-          tooltip:{backgroundColor:isDark?"#0F1113":"#FFFFFF",titleColor:ink,bodyColor:ink,titleFont:{...font,weight:600},bodyFont:mono,
+          tooltip:{backgroundColor:isDark?"#001721":"#FFFFFF",titleColor:ink,bodyColor:ink,titleFont:{...font,weight:600},bodyFont:mono,
             borderColor:line,borderWidth:1,padding:10,cornerRadius:4,displayColors:false,
             callbacks:{label:ctx=>`${fmtNum(values[ctx.dataIndex])} ${unit} (${percentages[ctx.dataIndex]}%)`},
           },
@@ -656,7 +665,7 @@ function TableWidget({built}){
               </td>
               <td style={{padding:"6px 10px",textAlign:"right",color:"var(--text)",
                 fontFamily:"var(--font-mono)",fontVariantNumeric:"tabular-nums"}}>
-                {typeof values[i]==="number"?values[i].toLocaleString(undefined,{maximumFractionDigits:2}):values[i]}
+                {fmtNum(values[i])}
               </td>
               <td style={{padding:"6px 10px",textAlign:"right",color:"var(--text-muted)",fontFamily:"var(--font-mono)"}}>
                 {percentages[i]}%
@@ -1330,6 +1339,8 @@ function AttributeTable({layers,layerId,onLayerChange,onZoomToFeature,onBulkEdit
   const features=layer?.geojson?.features||[];
   const fields=useMemo(()=>Object.keys(features[0]?.properties||{}),[features]);
 
+  const showArea=detectGeomType(layer?.geojson)==="Polygon";
+
   const [search,setSearch]=useState("");
   const [sortField,setSortField]=useState(null);
   const [sortDir,setSortDir]=useState("asc");
@@ -1404,8 +1415,10 @@ function AttributeTable({layers,layerId,onLayerChange,onZoomToFeature,onBulkEdit
 
   const exportCSV=()=>{
     if(!fields.length) return;
-    const rows=sorted.map(({f})=>fields.map(fld=>csvEscape(f.properties?.[fld])).join(","));
-    const csv=[fields.map(csvEscape).join(","),...rows].join("\n");
+    // Measured from the shapes, so it is right whatever unit the file's own fields use
+    const areaName=fields.includes("geohub_area_ha")?"geohub_area_ha_measured":"geohub_area_ha";
+    const rows=sorted.map(({f})=>[...fields.map(fld=>csvEscape(f.properties?.[fld])),...(showArea?[areaHa(f)]:[])].join(","));
+    const csv=[[...fields,...(showArea?[areaName]:[])].map(csvEscape).join(","),...rows].join("\n");
     const blob=new Blob([csv],{type:"text/csv;charset=utf-8"});
     const a=document.createElement("a");
     a.href=URL.createObjectURL(blob);
@@ -1548,6 +1561,8 @@ function AttributeTable({layers,layerId,onLayerChange,onZoomToFeature,onBulkEdit
                     </span>
                   </th>
                 ))}
+                {showArea&&<th title="Measured from the shape on the map" style={{padding:"7px 10px",textAlign:"right",fontWeight:600,fontSize:15,whiteSpace:"nowrap",
+                  borderBottom:"1px solid var(--border)"}}>Measured area, ha</th>}
               </tr>
             </thead>
             <tbody>
@@ -1579,6 +1594,8 @@ function AttributeTable({layers,layerId,onLayerChange,onZoomToFeature,onBulkEdit
                         {String(f.properties?.[fld]??"")}
                       </td>
                     ))}
+                    {showArea&&<td style={{padding:"5px 10px",textAlign:"right",fontFamily:"var(--font-mono)",fontSize:13,
+                      borderBottom:"1px solid var(--border)"}}>{areaHa(f).toLocaleString(undefined,{maximumFractionDigits:4})}</td>}
                   </tr>
                 );
               })}
@@ -2429,12 +2446,13 @@ function ProjectsPage({onOpen,theme,onThemeToggle}){
 
   const fmt=ts=>new Date(ts).toLocaleDateString("en-GB",{month:"short",day:"numeric",year:"numeric"});
 
+  // Cards lean towards the pointer in 3D
   const tilt=e=>{
-    if(reducedMotion()) return;
-    const b=e.currentTarget.getBoundingClientRect(),st=e.currentTarget.style;
-    st.setProperty("--rx",((e.clientX-b.left)/b.width-.5)*14+"deg");
-    st.setProperty("--ry",(.5-(e.clientY-b.top)/b.height)*10+"deg");
+    if(reducedMotion()||e.pointerType==="touch") return;
+    const el=e.currentTarget,b=el.getBoundingClientRect(),x=(e.clientX-b.left)/b.width-.5,y=(e.clientY-b.top)/b.height-.5;
+    Object.entries({"--cy":x*14+"deg","--cx":-y*10+"deg","--px":-x*16,"--py":-y*12}).forEach(([k,v])=>el.style.setProperty(k,v));
   };
+  const untilt=e=>["--cy","--cx","--px","--py"].forEach(k=>e.currentTarget.style.removeProperty(k));
   // Contour lines follow the pointer around the project cards
   const contour=e=>{
     if(e.pointerType==="touch") return;
@@ -2448,9 +2466,7 @@ function ProjectsPage({onOpen,theme,onThemeToggle}){
       <header className="home-nav">
         <div className="home-in">
           <div className="home-brand">
-            <svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="var(--accent)" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
-              <path d="M13 3 24 9 13 15 2 9Z" fill="var(--accent)"/><path d="M2 13.500 13 19.500 24 13.500M2 18 13 24 24 18"/>
-            </svg>
+            <img src="/geohub-tm.png" alt="" width="44" height="44"/>
             GeoHub <small>Trinity Metals</small>
           </div>
           <button onClick={onThemeToggle} className="geohub-icon-btn" style={{borderColor:"var(--border)",borderRadius:"50%"}}
@@ -2461,12 +2477,12 @@ function ProjectsPage({onOpen,theme,onThemeToggle}){
       </header>
 
       <main>
-        <section className="home-in home-intro" onPointerMove={tilt}>
-          <div>
-            <h1>Maps and data for Rutongo, Nyakabingo and Musha</h1>
+        <section className="home-hero">
+          <Terrain/>
+          <div className="home-in"><div className="home-copy">
+            <h1>Maps and data for <span className="place">Rutongo, Nyakabingo and Musha</span></h1>
             <p className="home-lead">For Trinity Metals teams and decision-makers. Add your data to a project, see it on the map, check the figures and compare areas.</p>
-          </div>
-          <LayerStack/>
+          </div></div>
         </section>
 
         <section className="home-projects" onPointerMove={contour}
@@ -2499,8 +2515,8 @@ function ProjectsPage({onOpen,theme,onThemeToggle}){
               </div>
             ):(
               <div className="geohub-project-grid">
-                {projects.map(proj=>(
-                  <div key={proj.id} onClick={()=>onOpen(proj)} className="geohub-project-card" tabIndex={0} role="button" aria-label={`Open ${proj.name}`}
+                {projects.map((proj,i)=>(
+                  <div key={proj.id} style={{"--i":Math.min(i,8)}} onPointerMove={tilt} onPointerLeave={untilt} onClick={()=>onOpen(proj)} className="geohub-project-card" tabIndex={0} role="button" aria-label={`Open ${proj.name}`}
                     onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key==="Enter"||e.key===" ")){e.preventDefault();onOpen(proj);}}}>
                     <div className="card-pic"><ProjectPicture project={proj}/></div>
                     <div className="card-row">
@@ -2520,7 +2536,10 @@ function ProjectsPage({onOpen,theme,onThemeToggle}){
         </section>
       </main>
 
-      <footer className="home-foot"><div className="home-in">Your projects are saved only in this browser.</div></footer>
+      <footer className="home-foot"><div className="home-in">
+        <p>Your projects are saved only in this browser.</p>
+        <p>Terrain picture: heights ×5. <a href="https://cloudless.eox.at">EOxCloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016), <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, brightened. Elevation: Mapzen terrain tiles, SRTM and GMTED2010 courtesy of the U.S. Geological Survey.</p>
+      </div></footer>
     </div>
   );
 }
@@ -2739,7 +2758,7 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
           for(let i=0;i<n;i++){const p1=pts[i],p2=pts[(i+1)%n];
             a+=p1.lng*Math.PI/180*Math.sin(p2.lat*Math.PI/180)-p2.lng*Math.PI/180*Math.sin(p1.lat*Math.PI/180);}
           const am=Math.abs(a)*6371008.8**2/2;
-          setMeasureResult(am>=1e6?`${(am/1e6).toFixed(3)} km²`:am>=1e4?`${(am/1e4).toFixed(2)} ha`:`${Math.round(am)} m²`);
+          setMeasureResult(fmtArea(am));
         }
       }
       measureRef.current={...measureRef.current,layer};
@@ -2997,13 +3016,23 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
       }
     });
   },[layers]);
+  /* Zoom to the data: every visible layer when the project opens, then the chosen layer.
+     The map starts hidden with no size, so wait for one. Zooming earlier lands in the wrong place. */
+  const openedRef=useRef(false);
   useEffect(()=>{
-    if(!mapRef.current||!activeLayer?.geojson?.features?.length) return;
-    try{
-      const b=collectionBbox(activeLayer.geojson.features);
+    let timer,tries=0;
+    const fit=()=>{
+      const map=mapRef.current,el=map?.getContainer();
+      if(!el?.offsetWidth||!el.offsetHeight){if(tries++<100) timer=setTimeout(fit,50);return;}
+      const visible=layers.filter(l=>l.visible&&l.type!=="tile").flatMap(l=>l.geojson?.features||[]);
+      const b=collectionBbox(!openedRef.current&&visible.length?visible:activeLayer?.geojson?.features);
       if(!b) return;
-      mapRef.current.fitBounds([[b[1],b[0]],[b[3],b[2]]],{padding:[40,40]});
-    }catch{}
+      openedRef.current=true;
+      map.invalidateSize({animate:false});
+      map.fitBounds([[b[1],b[0]],[b[3],b[2]]],{padding:[40,40],maxZoom:17,animate:false});
+    };
+    fit();
+    return()=>clearTimeout(timer);
   },[activeLayer?.id]);
 
   /* ─── Attribute table support: zoom-to-feature + bulk edit + delete ─── */
@@ -3295,16 +3324,16 @@ function Dashboard({project:initProject,onBack,theme,onThemeToggle}){
             <Icon name="layers" size={13} color={layerPanelOpen?"var(--accent)":"var(--text-muted)"}/> Layers
           </Btn>
           {/* Split Add Data: vector file upload + tile layer */}
-          <div style={{display:"flex",height:40,borderRadius:4}}>
-            <label style={{display:"flex",alignItems:"center",gap:6,background:"var(--accent)",
-              color:"var(--on-accent)",padding:"0 14px",cursor:"pointer",position:"relative",borderRadius:"4px 0 0 4px",
+          <div className="geohub-add" style={{display:"flex",height:40,borderRadius:4}}>
+            <label style={{display:"flex",alignItems:"center",gap:6,
+              color:"var(--on-grad)",padding:"0 14px",cursor:"pointer",position:"relative",
               fontSize:16,fontWeight:600,whiteSpace:"nowrap"}}>
-              <Icon name="upload" size={14} color="var(--on-accent)"/> Add data
+              <Icon name="upload" size={14} color="var(--on-grad)"/> Add data
               <input type="file" multiple className="geohub-file" accept=".zip,.geojson,.json,.csv,.kml,.kmz" onChange={handleUpload}/>
             </label>
             <button onClick={()=>setTileModalOpen(true)} title="Add a tile layer" aria-label="Add a tile layer"
-              style={{background:"var(--accent)",border:"none",borderLeft:"1px solid var(--bg)",borderRadius:"0 4px 4px 0",
-                padding:"0 12px",cursor:"pointer",display:"flex",alignItems:"center",color:"var(--on-accent)"}}>
+              style={{background:"none",border:"none",borderLeft:"1px solid rgba(255,255,255,.45)",
+                padding:"0 12px",cursor:"pointer",display:"flex",alignItems:"center",color:"var(--on-grad)"}}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>
               </svg>

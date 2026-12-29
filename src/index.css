@@ -1,10 +1,15 @@
 /* GeoHub design tokens. Every colour in the interface comes from here. */
 :root{
-  --bg:#FFFFFF; --panel:#F5F5F5; --panel2:#FFFFFF; --panel3:#EBEBEB;
-  --border:#E3E3E3; --text:#111111; --text-muted:#5C5C5C;
-  --accent:#A8401E; --accent-soft:#F6E8E3; --on-accent:#FFFFFF;
-  --hover:rgba(17,17,17,.05); --danger:#A3162A; --shadow:rgba(17,17,17,.18);
-  --contour:#1C93A6; --backdrop:rgba(17,17,17,.45);
+  /* Trinity Metals colours, from trinity-metals.com */
+  --tm-blue:#00A4E4; --tm-green:#007F01; --tm-yellow:#F8D100; --tm-dark:#001721;
+  --grad:linear-gradient(100deg,var(--tm-blue),var(--tm-green) 55%,var(--tm-yellow));
+  --grad-btn:linear-gradient(100deg,#006E99,var(--tm-green) 55%,#006E99); /* darker blue, so white text can be read */
+  --grad-text:linear-gradient(100deg,#0083B6,var(--tm-green) 50%,#0083B6); --on-grad:#FFFFFF;
+  --bg:#FFFFFF; --panel:#F2F2F2; --panel2:#FFFFFF; --panel3:#E6EAEC;
+  --border:#DBE2E5; --text:#001721; --text-muted:#4E5F68;
+  --accent:#006E99; --accent-soft:#E0F1F8; --on-accent:#FFFFFF;
+  --hover:rgba(0,164,228,.10); --danger:#A3162A; --shadow:rgba(0,23,33,.18);
+  --backdrop:rgba(0,23,33,.5);
   --font-text:'Source Serif 4 Variable',Georgia,'Times New Roman',serif;
   --font-ui:'Barlow Condensed','Arial Narrow',Arial,sans-serif;
   --font-mono:'IBM Plex Mono',Consolas,monospace;
@@ -12,11 +17,12 @@
   color-scheme:light;
 }
 :root[data-theme=dark]{
-  --bg:#0F1113; --panel:#181B1E; --panel2:#0F1113; --panel3:#23272B;
-  --border:#2A2D31; --text:#ECECEC; --text-muted:#9A9A9A;
-  --accent:#E0693F; --accent-soft:#2B1D18; --on-accent:#0F1113;
-  --hover:rgba(236,236,236,.06); --danger:#FF8F9C; --shadow:rgba(0,0,0,.6);
-  --contour:#E0693F; --backdrop:rgba(0,0,0,.6);
+  --grad-text:linear-gradient(100deg,var(--tm-blue),#3FBF55 45%,var(--tm-yellow));
+  --bg:#001721; --panel:#06222E; --panel2:#001721; --panel3:#0E303E;
+  --border:#1B3B49; --text:#F2F2F2; --text-muted:#9DB3BD;
+  --accent:#35BDF2; --accent-soft:#0A3344; --on-accent:#001721;
+  --hover:rgba(0,164,228,.14); --danger:#FF8F9C; --shadow:rgba(0,0,0,.6);
+  --backdrop:rgba(0,10,15,.65);
   color-scheme:dark;
 }
 
@@ -40,9 +46,12 @@ input::placeholder{color:var(--text-muted);opacity:1}
 .geohub-map-btn{background:var(--bg);border-color:var(--border)}
 .geohub-map-btn:hover{background:var(--panel);color:var(--text)}
 .geohub-btn:hover:not(:disabled){color:var(--text);border-color:var(--text-muted)}
+.geohub-main-action,.geohub-add{background:var(--grad-btn) 0 0/220% 100%;color:var(--on-grad);transition:background-position .6s var(--ease),box-shadow .3s}
+.geohub-main-action:hover,.geohub-add:hover{background-position:100% 0;box-shadow:0 3px 0 var(--tm-yellow)}
 .geohub-main-action{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 20px;border:0;border-radius:4px;
-  background:var(--accent);color:var(--on-accent);font-size:18px;font-weight:600;cursor:pointer;white-space:nowrap}
-.geohub-main-action:hover{background:color-mix(in srgb,var(--accent) 88%,var(--text))}
+  font-size:18px;font-weight:600;cursor:pointer;white-space:nowrap}
+.geohub-topbar::after,.home-nav::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:3px;background:var(--grad);transform-origin:left;animation:draw 1s var(--ease) both}
+@keyframes draw{from{transform:scaleX(0)}}
 
 /* Range inputs and scrollbars */
 input[type=range]{-webkit-appearance:none;appearance:none;width:100%;min-width:0;height:24px;background:transparent;cursor:pointer}
@@ -87,11 +96,31 @@ input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
 /* Home */
 .home{height:100%;overflow-y:auto;background:var(--bg)}
 .home-in{max-width:1168px;margin:0 auto;padding:0 32px}
-.home-nav{border-bottom:1px solid var(--border)}
+.home-nav{position:relative;z-index:2;border-bottom:1px solid var(--border)}
 .home-nav .home-in{height:68px;display:flex;align-items:center;justify-content:space-between}
 .home-brand{display:flex;align-items:center;gap:12px;font:600 21px/1 var(--font-text)}
 .home-brand small{font:500 16px/1 var(--font-ui);color:var(--text-muted);padding-left:12px;border-left:1px solid var(--border)}
-.home-intro{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);align-items:center;gap:48px;padding-top:56px;padding-bottom:56px}
+.home-hero{position:relative;overflow:hidden}
+.home-hero .home-in{display:flex;align-items:center;min-height:560px;pointer-events:none}
+.home-copy{position:relative;z-index:1;width:46%;padding:40px 0}
+.home-copy>*{animation:rise .8s var(--ease) both}
+.home-copy>:nth-child(2){animation-delay:.15s}
+.home-copy .place{color:transparent;background:var(--grad-text) 0 0/240% 100%;-webkit-background-clip:text;background-clip:text;pointer-events:auto;
+  transition:background-position .9s var(--ease);animation:sweep 1.8s .4s var(--ease) both}
+.home-copy .place:hover{background-position:100% 0;animation:none}
+@keyframes rise{from{transform:translateY(22px);opacity:0}}
+@keyframes sweep{from{background-position:100% 0}to{background-position:0 0}}
+.terrain{position:absolute;inset:0 0 0 40%}
+.terrain canvas,.terrain>img{display:block;width:100%;height:100%;object-fit:cover;cursor:crosshair;touch-action:pan-y}
+.terrain canvas[hidden]{display:none}
+.terrain-bar{position:absolute;right:32px;bottom:18px;display:flex;gap:18px;align-items:center}
+.terrain-tabs{display:flex;gap:4px}
+.terrain-bar button{padding:0 12px;background:none;border:0;color:var(--text-muted);font-size:17px;font-weight:600;cursor:pointer}
+.terrain-bar button:hover{color:var(--text)}
+.terrain-tabs button{position:relative}
+.terrain-tabs button::after{content:"";position:absolute;left:12px;right:12px;bottom:4px;height:3px;background:var(--grad);transform:scaleX(0);transform-origin:left;transition:transform .4s var(--ease)}
+.terrain-tabs button[aria-pressed=true]{color:var(--text)}
+.terrain-tabs button:is([aria-pressed=true],:hover)::after{transform:scaleX(1)}
 .home h1{font:600 52px/1.08 var(--font-text);letter-spacing:-.01em;text-wrap:balance}
 .home-lead{margin-top:20px;max-width:34em;font:400 19px/1.55 var(--font-text);color:var(--text-muted)}
 .home-sec{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:28px}
@@ -104,27 +133,29 @@ input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
 .home-empty p{margin-top:6px;font:400 17px/1.55 var(--font-text);color:var(--text-muted)}
 .home-foot{border-top:1px solid var(--border);font-size:16px;color:var(--text-muted)}
 .home-foot .home-in{padding-top:22px;padding-bottom:22px}
+.home-foot p+p{margin-top:4px;font-size:14px}
+.home-foot a{color:inherit}
 .geohub-project-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:40px 32px}
-.geohub-project-card{cursor:pointer;min-width:0}
-.card-pic{aspect-ratio:4/3;overflow:hidden;background:var(--panel);border:1px solid var(--border)}
-.card-pic svg{display:block;width:100%;height:100%;transition:transform .5s var(--ease)}
-.geohub-project-card:is(:hover,:focus-visible) .card-pic svg{transform:scale(1.03)}
+.geohub-project-card{cursor:pointer;min-width:0;perspective:900px;animation:rise .7s var(--ease) both;animation-delay:calc(var(--i,0)*70ms + .1s)}
+.card-pic{position:relative;aspect-ratio:4/3;overflow:hidden;background:var(--panel);transition:transform .35s var(--ease),box-shadow .35s;
+  transform:rotateX(var(--cx,0deg)) rotateY(var(--cy,0deg))}
+.card-pic::after{content:"";position:absolute;inset:0;border:1px solid var(--border);transition:border-color .3s}
+.card-pic::before{content:"";position:absolute;inset:0;z-index:1;padding:4px;background:var(--grad) 0 0/220% 100%;opacity:0;transition:opacity .3s,background-position .9s var(--ease);
+  -webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.geohub-project-card:is(:hover,:focus-visible) .card-pic{box-shadow:0 18px 34px var(--shadow)}
+.geohub-project-card:is(:hover,:focus-visible) .card-pic::before{opacity:1;background-position:100% 0}
+.card-pic svg{display:block;width:100%;height:100%}
+.pic-top{transform-origin:center;transition:transform .5s var(--ease)}
+.geohub-project-card:is(:hover,:focus-visible) .pic-top{transform:translate(calc(var(--px,0)*1px),calc(var(--py,0)*1px)) scale(1.05)}
 .card-row{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-top:14px}
 .card-name{font:600 22px/1.25 var(--font-text);overflow-wrap:anywhere;min-width:0}
-.card-name span,.draw{background:linear-gradient(currentColor,currentColor) 0 100%/0 1px no-repeat;transition:background-size .3s var(--ease)}
-.geohub-project-card:is(:hover,:focus-visible) .card-name span,.draw:hover{background-size:100% 1px}
+.card-name span,.draw{background:var(--grad) 0 100%/0 3px no-repeat;transition:background-size .3s var(--ease)}
+.geohub-project-card:is(:hover,:focus-visible) .card-name span,.draw:hover{background-size:100% 3px}
 .card-meta{margin-top:4px;color:var(--text-muted)}
 .contours{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:0;transition:opacity .3s;
-  color:var(--contour);-webkit-mask-image:radial-gradient(circle 190px at var(--mx,50%) var(--my,50%),#000 25%,transparent);
+  -webkit-mask-image:radial-gradient(circle 190px at var(--mx,50%) var(--my,50%),#000 25%,transparent);
   mask-image:radial-gradient(circle 190px at var(--mx,50%) var(--my,50%),#000 25%,transparent)}
-.contours.on{opacity:.5}
-
-/* 3D layer stack: separates once when the page opens, then follows the pointer slightly */
-.stack{perspective:1100px;height:370px;display:flex;align-items:center;justify-content:center}
-.stack-in{position:relative;width:290px;height:290px;transform-style:preserve-3d;
-  transform:rotateX(calc(58deg + var(--ry,0deg))) rotateZ(calc(-38deg + var(--rx,0deg)));transition:transform .5s var(--ease)}
-.stack-in>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;transform:translateZ(var(--z));animation:lift 1.2s var(--ease) both}
-@keyframes lift{from{transform:translateZ(0)}to{transform:translateZ(var(--z))}}
+.contours.on{opacity:.75}
 
 /* Panels */
 .slide-l{animation:slide-l .2s var(--ease)} .slide-r{animation:slide-r .2s var(--ease)} .fade{animation:fade .2s}
@@ -133,5 +164,5 @@ input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
 @keyframes fade{from{opacity:0}}
 @keyframes spin{to{transform:rotate(360deg)}}
 
-@media(max-width:900px){.home-intro{grid-template-columns:1fr;padding-top:36px;padding-bottom:36px}.stack{display:none}.home h1{font-size:38px}.home-in{padding-left:20px;padding-right:20px}}
+@media(max-width:900px){.home-hero .home-in{display:block;min-height:0}.home-copy{width:100%;padding:32px 0 0}.terrain{position:relative;inset:auto;height:340px}.terrain-bar{right:12px;bottom:6px}.home h1{font-size:38px}.home-in{padding-left:20px;padding-right:20px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}}

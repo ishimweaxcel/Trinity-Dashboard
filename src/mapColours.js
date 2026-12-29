@@ -1,4 +1,4 @@
-/* Colours for map classes. Terracotta is left out on purpose: it belongs to the interface. */
+/* Colours for map classes. */
 export const CHART_PALETTE = [
   "#4668C0","#B58A12","#8A4FA8","#5E9A2E","#D873A8","#0F6F78",
   "#8FA3E0","#7A5C1E","#BC93D1","#36611A","#8E2F63","#58B3BB",

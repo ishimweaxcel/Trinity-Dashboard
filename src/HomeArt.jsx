@@ -29,37 +29,11 @@ const contourPath = (() => {
 export function Contours() {
   return (
     <svg className="contours" viewBox="0 0 1400 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <path d={contourPath()} fill="none" stroke="currentColor" strokeWidth="1"/>
+      <defs><linearGradient id="tm-lines" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="1400" y2="300">
+        {["blue","green","yellow","blue","green","yellow"].map((c, i) => <stop key={i} offset={i / 5} stopColor={`var(--tm-${c})`}/>)}
+      </linearGradient></defs>
+      <path d={contourPath()} fill="none" stroke="url(#tm-lines)" strokeWidth="1.6"/>
     </svg>
-  );
-}
-
-/* A small stack of map layers. It separates once on opening, then tilts with the pointer. */
-export function LayerStack() {
-  const plane = z => ({ style: { "--z": z + "px" }, viewBox: "0 0 100 100" });
-  return (
-    <div className="stack" aria-hidden="true">
-      <div className="stack-in">
-        <svg {...plane(-75)}>
-          <rect width="100" height="100" fill="var(--panel)" stroke="var(--border)" strokeWidth=".6"/>
-          <svg x="0" y="0" width="100" height="100" viewBox="300 200 560 560"><path d={contourPath()} fill="none" stroke="var(--text-muted)" strokeWidth="2" opacity=".55"/></svg>
-        </svg>
-        <svg {...plane(-15)} stroke="var(--bg)" strokeWidth=".8">
-          <path d="M4 6 44 4 50 30 30 44 6 38Z" fill="#2F7D4F"/>
-          <path d="M50 4 95 8 92 40 62 42 53 29Z" fill="#C9A227"/>
-          <path d="M6 43 30 48 40 70 26 95 5 92Z" fill="#B09A7D"/>
-          <path d="M66 47 94 45 95 94 70 90 60 68Z" fill="#2F7D4F"/>
-          <path d="M34 47 51 35 61 46 56 66 65 92 31 95 45 70Z" fill="#6DBFA8"/>
-        </svg>
-        <svg {...plane(45)} fill="none" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M52 2C46 20 60 30 54 46S48 74 56 98" stroke="#2C7FB8" strokeWidth="2.6"/>
-          <path d="M2 60 28 52 48 56 72 40 98 44M28 52 24 20 36 2M72 40 80 70 74 98" stroke="var(--text)" strokeWidth="1"/>
-        </svg>
-        <svg {...plane(100)} fill="var(--text)" stroke="var(--bg)" strokeWidth="1">
-          {[[28,52],[24,22],[72,40],[80,70],[42,80],[60,20]].map(([x,y]) => <circle key={x} cx={x} cy={y} r="3"/>)}
-        </svg>
-      </div>
-    </div>
   );
 }
 
@@ -97,10 +71,10 @@ export function ProjectPicture({ project }) {
   return (
     <svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       <svg width="400" height="300" viewBox="500 300 560 420"><path d={contourPath()} fill="none" stroke="var(--text-muted)" strokeWidth="1.2" opacity={shapes ? .18 : .4}/></svg>
-      {shapes?.map((p, i) => p.kind === "pt"
+      <g className="pic-top">{shapes?.map((p, i) => p.kind === "pt"
         ? p.xy.map(([x, y], j) => <circle key={i + "_" + j} cx={x} cy={y} r="4" fill={p.c} stroke="var(--bg)"/>)
         : <path key={i} d={"M" + p.xy.map(q => q.join(" ")).join("L") + (p.kind === "pg" ? "Z" : "")}
-            fill={p.kind === "pg" ? p.c : "none"} stroke={p.kind === "pg" ? "var(--bg)" : p.c} strokeWidth={p.kind === "pg" ? .8 : 2}/>)}
+            fill={p.kind === "pg" ? p.c : "none"} stroke={p.kind === "pg" ? "var(--bg)" : p.c} strokeWidth={p.kind === "pg" ? .8 : 2}/>)}</g>
     </svg>
   );
 }
